@@ -1,0 +1,17 @@
+{
+  "name": "figma-to-roblox-vide",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Figma plugin that converts selected Figma UI into Roblox Vide Luau code.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.117.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.2"
+  }
+}

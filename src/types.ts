@@ -1,0 +1,218 @@
+export type UiNodeKind = "frame" | "text" | "image" | "button" | "image-button" | "scrolling-frame";
+
+export type LayoutDirection = "horizontal" | "vertical";
+export type LayoutAlign = "min" | "center" | "max" | "space-between";
+
+export type Rgba = {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+};
+
+export type SolidPaintValue = {
+  color: Rgba;
+  opacity: number;
+};
+
+export type GradientStopValue = {
+  position: number;
+  color: Rgba;
+};
+
+export type GradientPaintValue = {
+  type: "linear" | "radial";
+  stops: GradientStopValue[];
+  rotation: number;
+};
+
+export type FigmaConstraintValue = "min" | "center" | "max" | "stretch" | "scale";
+
+export type ConstraintValue = {
+  horizontal: FigmaConstraintValue;
+  vertical: FigmaConstraintValue;
+};
+
+export type AnimationEffect = "grow" | "shrink" | "pop" | "fade" | "none";
+
+export type AnimationSpec = {
+  hover?: AnimationEffect;
+  press?: AnimationEffect;
+  enter?: AnimationEffect;
+};
+
+export type TabInteraction = {
+  type: "tab";
+  role: "button" | "panel";
+  group: string;
+  value: string;
+  default?: boolean;
+};
+
+export type VisibilityInteraction =
+  | {
+      type: "visibility";
+      role: "trigger";
+      action: "show" | "hide" | "toggle";
+      target: string;
+    }
+  | {
+      type: "visibility";
+      role: "target";
+      target: string;
+      defaultVisible: boolean;
+    };
+
+export type UiInteraction = TabInteraction | VisibilityInteraction;
+
+export type TextValue = {
+  characters: string;
+  fontFamily?: string;
+  fontStyle?: string;
+  fontSize: number;
+  lineHeight?: number;
+  color?: Rgba;
+  horizontalAlign: "left" | "center" | "right";
+  verticalAlign: "top" | "center" | "bottom";
+};
+
+export type LayoutValue = {
+  direction: LayoutDirection;
+  itemSpacing: number;
+  paddingTop: number;
+  paddingRight: number;
+  paddingBottom: number;
+  paddingLeft: number;
+  primaryAlign: LayoutAlign;
+  counterAlign: LayoutAlign;
+};
+
+export type ScrollAxis = "x" | "y" | "xy";
+export type ScrollbarAxis = "x" | "y";
+
+export type ScrollValue = {
+  axis?: ScrollAxis;
+  scrollbar?: "default" | "hidden" | "custom" | "thin";
+  thickness?: number;
+};
+
+export type ScrollbarValue = {
+  role: "track" | "thumb";
+  axis?: ScrollbarAxis;
+};
+
+export type AssetRef = {
+  key: string;
+  nodeId: string;
+  nodeName: string;
+  fileName: string;
+  asphaltPath: string;
+  reason: "image-fill" | "vector" | "unsupported-visual";
+};
+
+export type ExportedAssetFile = {
+  key: string;
+  fileName: string;
+  path: string;
+  bytes: number[];
+};
+
+export type ConversionWarning = {
+  nodeId?: string;
+  nodeName?: string;
+  message: string;
+};
+
+export type UiNode = {
+  id: string;
+  name: string;
+  rawName: string;
+  figmaType: string;
+  kind: UiNodeKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  visible: boolean;
+  opacity: number;
+  rotation: number;
+  fills: SolidPaintValue[];
+  gradients: GradientPaintValue[];
+  strokes: SolidPaintValue[];
+  strokeWeight?: number;
+  cornerRadius?: number;
+  clipsContent?: boolean;
+  constraints?: ConstraintValue;
+  animation?: AnimationSpec;
+  interactions: UiInteraction[];
+  scroll?: ScrollValue;
+  scrollbar?: ScrollbarValue;
+  layout?: LayoutValue;
+  text?: TextValue;
+  assetKey?: string;
+  children: UiNode[];
+};
+
+export type UiDocument = {
+  name: string;
+  width: number;
+  height: number;
+  nodes: UiNode[];
+  assets: AssetRef[];
+  warnings: ConversionWarning[];
+};
+
+export type ExportSettings = {
+  target: "vide" | "react-roblox";
+  includeScreenGui: boolean;
+  includeStory: boolean;
+  rootName: string;
+  sizingMode: "offset" | "scale";
+  rootSizing: "fill" | "design";
+  useFigmaConstraints: boolean;
+  aspectRatioMode: "none" | "images" | "all";
+  includeSizeConstraints: boolean;
+  minSizeScale: number;
+  maxSizeScale: number;
+  textScaling: boolean;
+  minTextSize: number;
+  maxTextScale: number;
+  includeGradients: boolean;
+  includeLayout: boolean;
+  includePadding: boolean;
+  assetProvider: "placeholder" | "asphalt";
+  exportAssetFiles: boolean;
+  asphaltCreatorType: "user" | "group";
+  asphaltCreatorId: number;
+  asphaltAssetsPath: string;
+  asphaltOutputPath: string;
+  asphaltRequirePath: string;
+  asphaltCodegenStyle: "flat" | "nested";
+  asphaltStripExtensions: boolean;
+  asphaltContent: boolean;
+  asphaltBleed: boolean;
+  animationProvider: "none" | "ripple";
+  animateButtons: boolean;
+  animateTaggedNodes: boolean;
+  hoverScale: number;
+  pressScale: number;
+  enterScale: number;
+  reactRequirePath: string;
+  reactRobloxRequirePath: string;
+  storyRequirePath: string;
+  rippleRequirePath: string;
+  videRippleRequirePath: string;
+};
+
+export type ExportResult = {
+  code: string;
+  storyCode?: string;
+  storyFileName?: string;
+  asphaltToml?: string;
+  asphaltFileName?: string;
+  asphaltReadme?: string;
+  assetFiles?: ExportedAssetFile[];
+  ir: UiDocument;
+  warnings: ConversionWarning[];
+};
