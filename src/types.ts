@@ -198,6 +198,7 @@ export type ExportSettings = {
   hoverScale: number;
   pressScale: number;
   enterScale: number;
+  videRequirePath: string;
   reactRequirePath: string;
   reactRobloxRequirePath: string;
   storyRequirePath: string;

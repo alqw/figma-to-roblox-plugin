@@ -1,6 +1,6 @@
 # Figma to Roblox Vide
 
-MVP Figma plugin that converts selected Figma UI into Roblox Luau code for [Vide](https://centau.github.io/vide/).
+MVP Figma plugin that converts selected Figma UI into pure Roblox Luau code for [Vide](https://centau.github.io/vide/) or React Luau. The Roblox game side does not use TypeScript or roblox-ts.
 
 ## Setup
 
@@ -17,9 +17,25 @@ In Figma:
 4. Run `Figma to Roblox Vide`.
 5. Click `Export selected` and copy or download the generated `.luau`.
 
-Choose `Framework -> Vide` or `Framework -> ReactRoblox` in the plugin before exporting.
+The npm commands above are only for building the Figma plugin. The generated Roblox modules are plain `.luau` files intended for a Rojo + Wally + Luau project.
+
+Choose `Framework -> Vide` or `Framework -> React Luau` in the plugin before exporting.
 The plugin also generates a UI Labs `.story.luau` preview file when `UI Labs story` is enabled.
 For images and vectors, choose `Assets -> Provider -> Asphalt` to export PNG files plus an `asphalt.toml` config.
+
+## Roblox Package Assumptions
+
+By default, the generated Luau expects Wally package aliases under `ReplicatedStorage.Packages`:
+
+```luau
+game.ReplicatedStorage.Packages.Vide
+game.ReplicatedStorage.Packages.React
+game.ReplicatedStorage.Packages.ReactRoblox
+game.ReplicatedStorage.Packages.Ripple
+game.ReplicatedStorage.Packages["vide-ripple"]
+```
+
+If your Wally aliases or Rojo mapping are different, edit the require path fields in the plugin before exporting.
 
 ## Supported Mapping
 
@@ -43,9 +59,9 @@ For images and vectors, choose `Assets -> Provider -> Asphalt` to export PNG fil
 - Optional animations -> `UIScale` driven by Ripple springs
 - Interaction tags -> tab switching and show/hide/toggle UI states
 
-## ReactRoblox Export
+## React Luau Export
 
-When `Framework -> ReactRoblox` is selected, the generated module requires React and ReactRoblox:
+When `Framework -> React Luau` is selected, the generated module requires React Luau and ReactRoblox:
 
 ```luau
 local React = require(game.ReplicatedStorage.Packages.React)
@@ -77,7 +93,7 @@ local GeneratedUi = require(path.to.GeneratedUi)
 return React.createElement(GeneratedUi.Component)
 ```
 
-If your packages live somewhere else, edit `React require path` and `ReactRoblox require path` in the plugin.
+If your packages live somewhere else, edit `React Luau require path` and `ReactRoblox require path` in the plugin.
 
 ## UI Labs Story Export
 
@@ -153,10 +169,10 @@ Supported tags:
 - `@enter:fade`
 - `@animate` means default hover grow + press shrink
 
-The generated code expects Ripple and Vide Ripple modules by default:
+The generated code expects Ripple and the Vide Ripple adapter modules by default:
 
 ```luau
-game.ReplicatedStorage.Packages.ripple
+game.ReplicatedStorage.Packages.Ripple
 game.ReplicatedStorage.Packages["vide-ripple"]
 ```
 

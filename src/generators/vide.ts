@@ -97,10 +97,11 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   hoverScale: 1.04,
   pressScale: 0.96,
   enterScale: 0.96,
+  videRequirePath: "game.ReplicatedStorage.Packages.Vide",
   reactRequirePath: "game.ReplicatedStorage.Packages.React",
   reactRobloxRequirePath: "game.ReplicatedStorage.Packages.ReactRoblox",
   storyRequirePath: "",
-  rippleRequirePath: "game.ReplicatedStorage.Packages.ripple",
+  rippleRequirePath: "game.ReplicatedStorage.Packages.Ripple",
   videRippleRequirePath: "game.ReplicatedStorage.Packages[\"vide-ripple\"]",
 };
 
@@ -122,7 +123,7 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   );
   lines.push(`-- Sizing mode: ${settings.sizingMode === "scale" ? "responsive scale" : "pixel offsets"}`);
   lines.push("");
-  lines.push("local vide = require(game.ReplicatedStorage.Packages.vide)");
+  lines.push(`local vide = require(${settings.videRequirePath})`);
   lines.push("local create = vide.create");
   if (needsActions) {
     lines.push("local action = vide.action");
@@ -134,9 +135,9 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   if (animationPlans.size > 0) {
     lines.push("local changed = vide.changed");
     lines.push(`local ripple = require(${settings.rippleRequirePath})`);
-    lines.push(`local videRipple = require(${settings.videRippleRequirePath})`);
-    lines.push("local useSpring = videRipple.useSpring or ripple.useSpring");
-    lines.push("local rippleConfig = ripple.config or videRipple.config or {}");
+    lines.push(`local rippleVide = require(${settings.videRippleRequirePath})`);
+    lines.push("local useSpring = rippleVide.useSpring or ripple.useSpring");
+    lines.push("local rippleConfig = ripple.config or rippleVide.config or {}");
     lines.push("local springConfig = rippleConfig.stiff or (rippleConfig.spring and rippleConfig.spring.stiff) or { tension = 260, friction = 22 }");
   }
   lines.push("");
@@ -260,6 +261,7 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
     hoverScale: clampNumber(settings.hoverScale, 0.1, 3, DEFAULT_SETTINGS.hoverScale),
     pressScale: clampNumber(settings.pressScale, 0.1, 3, DEFAULT_SETTINGS.pressScale),
     enterScale: clampNumber(settings.enterScale, 0.1, 3, DEFAULT_SETTINGS.enterScale),
+    videRequirePath: settings.videRequirePath || DEFAULT_SETTINGS.videRequirePath,
     reactRequirePath: settings.reactRequirePath || DEFAULT_SETTINGS.reactRequirePath,
     reactRobloxRequirePath: settings.reactRobloxRequirePath || DEFAULT_SETTINGS.reactRobloxRequirePath,
     storyRequirePath: settings.storyRequirePath || DEFAULT_SETTINGS.storyRequirePath,

@@ -1,6 +1,6 @@
 # Figma to Roblox Vide: подробный туториал
 
-Этот плагин берет выбранный UI из Figma и генерирует Luau-модуль для Roblox UI на Vide. Он лучше всего работает, когда дизайн в Figma собран как Roblox-friendly UI: простые Frames, Text, Auto Layout, понятные названия слоев и минимум сложных эффектов.
+Этот плагин берет выбранный UI из Figma и генерирует чистый Luau-модуль для Roblox UI на Vide или React Luau. Сама Roblox-игра не использует TypeScript и roblox-ts. Он лучше всего работает, когда дизайн в Figma собран как Roblox-friendly UI: простые Frames, Text, Auto Layout, понятные названия слоев и минимум сложных эффектов.
 
 ## 1. Установка плагина
 
@@ -25,6 +25,8 @@ npm run build
 ```
 
 Потом просто перезапусти плагин в Figma.
+
+Команды npm нужны только для сборки Figma-плагина. Сгенерированные `.luau` модули вставляй в Roblox-проект на Rojo + Wally + Luau.
 
 ## 2. Как правильно делать дизайн в Figma
 
@@ -95,22 +97,22 @@ Screen / MainMenu
 
 Выдели `Screen / MainMenu`, запусти плагин и нажми `Export selected`.
 
-## 4. Выбор фреймворка: Vide или ReactRoblox
+## 4. Выбор фреймворка: Vide или React Luau
 
 В блоке `Module` есть поле:
 
 ```txt
-Framework: Vide / ReactRoblox
+Framework: Vide / React Luau
 ```
 
 Выбирай `Vide`, если твой UI-проект уже использует Vide и ты хочешь получить компонент в стиле:
 
 ```luau
-local vide = require(game.ReplicatedStorage.Packages.vide)
+local vide = require(game.ReplicatedStorage.Packages.Vide)
 local create = vide.create
 ```
 
-Выбирай `ReactRoblox`, если проект использует React Lua / ReactRoblox. Тогда плагин сгенерирует:
+Выбирай `React Luau`, если проект использует React Luau / ReactRoblox. Тогда плагин сгенерирует:
 
 ```luau
 local React = require(game.ReplicatedStorage.Packages.React)
@@ -118,7 +120,7 @@ local ReactRoblox = require(game.ReplicatedStorage.Packages.ReactRoblox)
 local e = React.createElement
 ```
 
-Для ReactRoblox экспорт возвращает таблицу:
+Для React Luau экспорт возвращает таблицу:
 
 ```luau
 return {
@@ -146,7 +148,8 @@ return React.createElement(GeneratedUi.Component)
 Если пакеты лежат не в `ReplicatedStorage.Packages`, поменяй поля:
 
 ```txt
-React require path
+Vide require path
+React Luau require path
 ReactRoblox require path
 ```
 
@@ -362,31 +365,36 @@ create "UIScale" {
 
 Для hover/press используется `GuiState`.
 
-Для ReactRoblox плагин генерирует `React.useBinding`, `React.useEffect`, `React.Change.GuiState` и `UIScale`. То есть анимации остаются реактивными, но уже в ReactRoblox-стиле.
+Для React Luau плагин генерирует `React.useBinding`, `React.useEffect`, `React.Change.GuiState` и `UIScale`. То есть анимации остаются реактивными, но уже в ReactRoblox-стиле.
 
-## 12. Ripple и Vide Ripple в Roblox
+## 12. Wally-пакеты для Luau UI
 
-Сгенерированный код по умолчанию ожидает пакеты здесь:
+Сгенерированный код по умолчанию ожидает Wally-алиасы здесь:
 
 ```luau
-game.ReplicatedStorage.Packages.vide
-game.ReplicatedStorage.Packages.ripple
+game.ReplicatedStorage.Packages.Vide
+game.ReplicatedStorage.Packages.React
+game.ReplicatedStorage.Packages.ReactRoblox
+game.ReplicatedStorage.Packages.Ripple
 game.ReplicatedStorage.Packages["vide-ripple"]
 ```
 
 Если у тебя другая структура, поменяй поля в плагине:
 
+- `Vide require path`
+- `React Luau require path`
+- `ReactRoblox require path`
 - `Ripple require path`
 - `Vide Ripple require path`
 
 Например:
 
 ```txt
-game.ReplicatedStorage.Shared.Packages.ripple
+game.ReplicatedStorage.Shared.Packages.Ripple
 game.ReplicatedStorage.Shared.Packages["vide-ripple"]
 ```
 
-Для ReactRoblox `vide-ripple` не нужен, но `ripple` нужен, если включены анимации.
+Для React Luau экспорта `vide-ripple` не нужен, но `Ripple` нужен, если включены анимации.
 
 ## 13. Картинки и ассеты
 
@@ -604,18 +612,18 @@ Button / Play
 Проверь, что в Roblox есть пакеты:
 
 ```luau
-game.ReplicatedStorage.Packages.ripple
+game.ReplicatedStorage.Packages.Ripple
 game.ReplicatedStorage.Packages["vide-ripple"]
 ```
 
 Если они лежат в другом месте, поменяй require paths в плагине.
 
-Для ReactRoblox проверь:
+Для React Luau экспорта проверь:
 
 ```luau
 game.ReplicatedStorage.Packages.React
 game.ReplicatedStorage.Packages.ReactRoblox
-game.ReplicatedStorage.Packages.ripple
+game.ReplicatedStorage.Packages.Ripple
 ```
 
 ### UI Labs story не видна

@@ -1,6 +1,6 @@
 # Figma to Roblox Vide: Detailed Tutorial
 
-This plugin converts selected Figma UI into a Roblox Luau module for Vide. It works best when the Figma design is built as Roblox-friendly UI: simple Frames, Text layers, Auto Layout, clear layer names, and only the visual effects that Roblox UI can reasonably reproduce.
+This plugin converts selected Figma UI into a pure Roblox Luau module for Vide or React Luau. The Roblox game side does not use TypeScript or roblox-ts. It works best when the Figma design is built as Roblox-friendly UI: simple Frames, Text layers, Auto Layout, clear layer names, and only the visual effects that Roblox UI can reasonably reproduce.
 
 ## 1. Install The Plugin
 
@@ -25,6 +25,8 @@ npm run build
 ```
 
 Then restart the plugin in Figma.
+
+The npm commands are only for building the Figma plugin. Put the generated `.luau` modules into your Rojo + Wally + Luau Roblox project.
 
 ## 2. How To Design In Figma
 
@@ -95,22 +97,22 @@ Recommended setup:
 
 Select `Screen / MainMenu`, run the plugin, and click `Export selected`.
 
-## 4. Choose A Framework: Vide Or ReactRoblox
+## 4. Choose A Framework: Vide Or React Luau
 
 The `Module` section has this field:
 
 ```txt
-Framework: Vide / ReactRoblox
+Framework: Vide / React Luau
 ```
 
 Choose `Vide` if your UI project already uses Vide and you want output like:
 
 ```luau
-local vide = require(game.ReplicatedStorage.Packages.vide)
+local vide = require(game.ReplicatedStorage.Packages.Vide)
 local create = vide.create
 ```
 
-Choose `ReactRoblox` if your project uses React Lua / ReactRoblox. The plugin will generate:
+Choose `React Luau` if your project uses React Luau / ReactRoblox. The plugin will generate:
 
 ```luau
 local React = require(game.ReplicatedStorage.Packages.React)
@@ -118,7 +120,7 @@ local ReactRoblox = require(game.ReplicatedStorage.Packages.ReactRoblox)
 local e = React.createElement
 ```
 
-ReactRoblox export returns a table:
+React Luau export returns a table:
 
 ```luau
 return {
@@ -146,7 +148,8 @@ return React.createElement(GeneratedUi.Component)
 If your packages are not in `ReplicatedStorage.Packages`, change these fields:
 
 ```txt
-React require path
+Vide require path
+React Luau require path
 ReactRoblox require path
 ```
 
@@ -362,31 +365,36 @@ create "UIScale" {
 
 Hover and press use Roblox `GuiState`.
 
-For ReactRoblox, the plugin generates `React.useBinding`, `React.useEffect`, `React.Change.GuiState`, and `UIScale`. The animations remain reactive, but in ReactRoblox style.
+For React Luau, the plugin generates `React.useBinding`, `React.useEffect`, `React.Change.GuiState`, and `UIScale`. The animations remain reactive, but in ReactRoblox style.
 
-## 12. Ripple And Vide Ripple In Roblox
+## 12. Wally Packages For Luau UI
 
-Generated code expects packages here by default:
+Generated code expects Wally aliases here by default:
 
 ```luau
-game.ReplicatedStorage.Packages.vide
-game.ReplicatedStorage.Packages.ripple
+game.ReplicatedStorage.Packages.Vide
+game.ReplicatedStorage.Packages.React
+game.ReplicatedStorage.Packages.ReactRoblox
+game.ReplicatedStorage.Packages.Ripple
 game.ReplicatedStorage.Packages["vide-ripple"]
 ```
 
 If your project uses another structure, change these fields in the plugin:
 
+- `Vide require path`
+- `React Luau require path`
+- `ReactRoblox require path`
 - `Ripple require path`
 - `Vide Ripple require path`
 
 Example:
 
 ```txt
-game.ReplicatedStorage.Shared.Packages.ripple
+game.ReplicatedStorage.Shared.Packages.Ripple
 game.ReplicatedStorage.Shared.Packages["vide-ripple"]
 ```
 
-For ReactRoblox, `vide-ripple` is not required, but `ripple` is required when animations are enabled.
+For React Luau export, `vide-ripple` is not required, but `Ripple` is required when animations are enabled.
 
 ## 13. Images And Assets
 
@@ -611,18 +619,18 @@ If `Assets -> Provider` is `Asphalt`, check that:
 Check that these packages exist:
 
 ```luau
-game.ReplicatedStorage.Packages.ripple
+game.ReplicatedStorage.Packages.Ripple
 game.ReplicatedStorage.Packages["vide-ripple"]
 ```
 
 If they are stored somewhere else, update the require paths in the plugin.
 
-For ReactRoblox, check:
+For React Luau export, check:
 
 ```luau
 game.ReplicatedStorage.Packages.React
 game.ReplicatedStorage.Packages.ReactRoblox
-game.ReplicatedStorage.Packages.ripple
+game.ReplicatedStorage.Packages.Ripple
 ```
 
 ### UI Labs Story Does Not Appear

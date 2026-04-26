@@ -312,7 +312,7 @@
                 <label for="target">Framework</label>
                 <select id="target" name="target">
                   <option value="vide" selected>Vide</option>
-                  <option value="react-roblox">ReactRoblox</option>
+                  <option value="react-roblox">React Luau</option>
                 </select>
               </div>
               <div class="field">
@@ -328,7 +328,11 @@
                 UI Labs story
               </label>
               <div class="field">
-                <label for="reactRequirePath">React require path</label>
+                <label for="videRequirePath">Vide require path</label>
+                <input id="videRequirePath" name="videRequirePath" type="text" value="game.ReplicatedStorage.Packages.Vide" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="reactRequirePath">React Luau require path</label>
                 <input id="reactRequirePath" name="reactRequirePath" type="text" value="game.ReplicatedStorage.Packages.React" spellcheck="false" />
               </div>
               <div class="field">
@@ -519,7 +523,7 @@
               </div>
               <div class="field">
                 <label for="rippleRequirePath">Ripple require path</label>
-                <input id="rippleRequirePath" name="rippleRequirePath" type="text" value='game.ReplicatedStorage.Packages.ripple' spellcheck="false" />
+                <input id="rippleRequirePath" name="rippleRequirePath" type="text" value="game.ReplicatedStorage.Packages.Ripple" spellcheck="false" />
               </div>
               <div class="field">
                 <label for="videRippleRequirePath">Vide Ripple require path</label>
@@ -612,6 +616,13 @@
       const assets = $("#assets");
       const status = $("#status");
       const message = $("#message");
+      const defaultRequirePaths = {
+        vide: "game.ReplicatedStorage.Packages.Vide",
+        react: "game.ReplicatedStorage.Packages.React",
+        reactRoblox: "game.ReplicatedStorage.Packages.ReactRoblox",
+        ripple: "game.ReplicatedStorage.Packages.Ripple",
+        videRipple: 'game.ReplicatedStorage.Packages["vide-ripple"]',
+      };
 
       restoreSettings();
       updateModeStat();
@@ -807,11 +818,12 @@
           hoverScale: readNumber(data.get("hoverScale"), 1.04),
           pressScale: readNumber(data.get("pressScale"), 0.96),
           enterScale: readNumber(data.get("enterScale"), 0.96),
-          reactRequirePath: String(data.get("reactRequirePath") || "game.ReplicatedStorage.Packages.React").trim(),
-          reactRobloxRequirePath: String(data.get("reactRobloxRequirePath") || "game.ReplicatedStorage.Packages.ReactRoblox").trim(),
+          videRequirePath: String(data.get("videRequirePath") || defaultRequirePaths.vide).trim(),
+          reactRequirePath: String(data.get("reactRequirePath") || defaultRequirePaths.react).trim(),
+          reactRobloxRequirePath: String(data.get("reactRobloxRequirePath") || defaultRequirePaths.reactRoblox).trim(),
           storyRequirePath: String(data.get("storyRequirePath") || "").trim(),
-          rippleRequirePath: String(data.get("rippleRequirePath") || "game.ReplicatedStorage.Packages.ripple").trim(),
-          videRippleRequirePath: String(data.get("videRippleRequirePath") || 'game.ReplicatedStorage.Packages["vide-ripple"]').trim(),
+          rippleRequirePath: String(data.get("rippleRequirePath") || defaultRequirePaths.ripple).trim(),
+          videRippleRequirePath: String(data.get("videRippleRequirePath") || defaultRequirePaths.videRipple).trim(),
         };
       }
 
@@ -887,6 +899,7 @@
           }
 
           const settings = JSON.parse(raw);
+          migrateRequirePathDefaults(settings);
           Object.keys(settings).forEach((key) => {
             const control = form.elements[key];
             if (!control) {
@@ -901,6 +914,30 @@
           });
         } catch (_error) {
           return;
+        }
+      }
+
+      function migrateRequirePathDefaults(settings) {
+        const legacyRequirePaths = {
+          videRequirePath: "game.ReplicatedStorage.Packages.vide",
+          rippleRequirePath: "game.ReplicatedStorage.Packages.ripple",
+          videRippleRequirePath: 'game.ReplicatedStorage.Packages["vide-ripple"]',
+          rippleVideRequirePath: "game.ReplicatedStorage.Packages.RippleVide",
+        };
+
+        if (!settings.videRequirePath || settings.videRequirePath === legacyRequirePaths.videRequirePath) {
+          settings.videRequirePath = defaultRequirePaths.vide;
+        }
+
+        if (settings.rippleRequirePath === legacyRequirePaths.rippleRequirePath) {
+          settings.rippleRequirePath = defaultRequirePaths.ripple;
+        }
+
+        if (
+          settings.videRippleRequirePath === legacyRequirePaths.videRippleRequirePath ||
+          settings.videRippleRequirePath === legacyRequirePaths.rippleVideRequirePath
+        ) {
+          settings.videRippleRequirePath = defaultRequirePaths.videRipple;
         }
       }
 

@@ -114,10 +114,11 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   hoverScale: 1.04,
   pressScale: 0.96,
   enterScale: 0.96,
+  videRequirePath: "game.ReplicatedStorage.Packages.Vide",
   reactRequirePath: "game.ReplicatedStorage.Packages.React",
   reactRobloxRequirePath: "game.ReplicatedStorage.Packages.ReactRoblox",
   storyRequirePath: "",
-  rippleRequirePath: "game.ReplicatedStorage.Packages.ripple",
+  rippleRequirePath: "game.ReplicatedStorage.Packages.Ripple",
   videRippleRequirePath: "game.ReplicatedStorage.Packages[\"vide-ripple\"]",
 };
 
@@ -296,6 +297,7 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
     hoverScale: clampNumber(settings.hoverScale, 0.1, 3, DEFAULT_SETTINGS.hoverScale),
     pressScale: clampNumber(settings.pressScale, 0.1, 3, DEFAULT_SETTINGS.pressScale),
     enterScale: clampNumber(settings.enterScale, 0.1, 3, DEFAULT_SETTINGS.enterScale),
+    videRequirePath: settings.videRequirePath || DEFAULT_SETTINGS.videRequirePath,
     reactRequirePath: settings.reactRequirePath || DEFAULT_SETTINGS.reactRequirePath,
     reactRobloxRequirePath: settings.reactRobloxRequirePath || DEFAULT_SETTINGS.reactRobloxRequirePath,
     storyRequirePath: settings.storyRequirePath || DEFAULT_SETTINGS.storyRequirePath,
