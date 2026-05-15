@@ -99,7 +99,7 @@ Select `Screen / MainMenu`, run the plugin, and click `Export selected`.
 
 ## 4. Choose A Framework: Vide Or React Luau
 
-The `Module` section has this field:
+The `Framework` section has this field:
 
 ```txt
 Framework: Vide / React Luau
@@ -155,7 +155,7 @@ ReactRoblox require path
 
 ## 5. UI Labs Story Preview
 
-In the `Module` section enable:
+In the `Framework` section enable:
 
 ```txt
 UI Labs story: on
@@ -230,9 +230,9 @@ Becomes `ScrollingFrame`.
 
 Normal Frames become `Frame`, Text layers become `TextLabel`, and image/vector layers become `ImageLabel`.
 
-## 7. Responsive Export
+## 7. Sizing
 
-The plugin has a `Responsive` section.
+The plugin has a `Sizing` section.
 
 Recommended settings:
 
@@ -253,7 +253,7 @@ For most game UI, start with `Percent scale`.
 
 ## 8. Constraints
 
-The `Constraints` section can generate:
+The `Constraints & text` section can generate:
 
 - `UIAspectRatioConstraint`
 - `UISizeConstraint`
@@ -272,7 +272,7 @@ Enable `UISizeConstraint` if your UI becomes too small or too large on different
 
 ## 9. Text
 
-In the `Text` section:
+In the same `Constraints & text` section, for text:
 
 ```txt
 TextScaled: on
@@ -293,7 +293,7 @@ create "UITextSizeConstraint" {
 
 This keeps text readable across screen sizes.
 
-## 10. Roblox UI Objects
+## 10. Layout section (UIListLayout, UIPadding, UIGradient)
 
 The plugin can generate:
 
@@ -376,7 +376,7 @@ game.ReplicatedStorage.Packages.Vide
 game.ReplicatedStorage.Packages.React
 game.ReplicatedStorage.Packages.ReactRoblox
 game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages["vide-ripple"]
+game.ReplicatedStorage.Packages.VideRipple
 ```
 
 If your project uses another structure, change these fields in the plugin:
@@ -391,10 +391,10 @@ Example:
 
 ```txt
 game.ReplicatedStorage.Shared.Packages.Ripple
-game.ReplicatedStorage.Shared.Packages["vide-ripple"]
+game.ReplicatedStorage.Shared.Packages.VideRipple
 ```
 
-For React Luau export, `vide-ripple` is not required, but `Ripple` is required when animations are enabled.
+For React Luau export, `VideRipple` is not required, but `Ripple` is required when animations are enabled.
 
 ## 13. Images And Assets
 
@@ -459,21 +459,19 @@ Screen / Inventory
 Recommended plugin settings:
 
 ```txt
-Responsive:
-  Sizing: Percent scale
-  Root frame: Fill parent
+Sizing:
+  Mode: Percent scale
+  Root: Fill parent
   Use Figma anchors: on
 
-Constraints:
+Constraints & text:
   Aspect ratio: Images only
   UISizeConstraint: off
-
-Text:
   TextScaled: on
   Min text: 9
   Max scale: 1.15
 
-Roblox UI:
+Layout:
   UIListLayout: on
   UIPadding: on
   UIGradient: on
@@ -620,7 +618,7 @@ Check that these packages exist:
 
 ```luau
 game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages["vide-ripple"]
+game.ReplicatedStorage.Packages.VideRipple
 ```
 
 If they are stored somewhere else, update the require paths in the plugin.

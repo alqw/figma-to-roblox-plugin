@@ -99,7 +99,7 @@ Screen / MainMenu
 
 ## 4. Выбор фреймворка: Vide или React Luau
 
-В блоке `Module` есть поле:
+В секции `Framework` есть поле:
 
 ```txt
 Framework: Vide / React Luau
@@ -155,7 +155,7 @@ ReactRoblox require path
 
 ## 5. UI Labs Story preview
 
-В блоке `Module` включи:
+В секции `Framework` включи:
 
 ```txt
 UI Labs story: on
@@ -232,7 +232,7 @@ ScrollingFrame / ShopList
 
 ## 7. Адаптивность
 
-В плагине есть блок `Responsive`.
+В плагине есть секция `Sizing`.
 
 Рекомендуемые настройки:
 
@@ -253,7 +253,7 @@ Use Figma anchors: on
 
 ## 8. Constraints
 
-В блоке `Constraints` можно включить:
+В секции `Constraints & text` можно включить:
 
 - `UIAspectRatioConstraint`
 - `UISizeConstraint`
@@ -272,7 +272,7 @@ UISizeConstraint: off
 
 ## 9. Text
 
-В блоке `Text`:
+В той же секции `Constraints & text` для текста:
 
 ```txt
 TextScaled: on
@@ -293,7 +293,7 @@ create "UITextSizeConstraint" {
 
 Это помогает тексту оставаться читаемым на разных экранах.
 
-## 10. Roblox UI элементы
+## 10. Layout-секция (UIListLayout, UIPadding, UIGradient)
 
 Плагин может генерировать:
 
@@ -322,7 +322,7 @@ ButtonList
 
 ## 11. Анимации
 
-В блоке `Animations` выбери:
+В секции `Animations` выбери:
 
 ```txt
 Provider: Ripple
@@ -376,7 +376,7 @@ game.ReplicatedStorage.Packages.Vide
 game.ReplicatedStorage.Packages.React
 game.ReplicatedStorage.Packages.ReactRoblox
 game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages["vide-ripple"]
+game.ReplicatedStorage.Packages.VideRipple
 ```
 
 Если у тебя другая структура, поменяй поля в плагине:
@@ -391,10 +391,10 @@ game.ReplicatedStorage.Packages["vide-ripple"]
 
 ```txt
 game.ReplicatedStorage.Shared.Packages.Ripple
-game.ReplicatedStorage.Shared.Packages["vide-ripple"]
+game.ReplicatedStorage.Shared.Packages.VideRipple
 ```
 
-Для React Luau экспорта `vide-ripple` не нужен, но `Ripple` нужен, если включены анимации.
+Для React Luau экспорта `VideRipple` не нужен, но `Ripple` нужен, если включены анимации.
 
 ## 13. Картинки и ассеты
 
@@ -459,21 +459,19 @@ Screen / Inventory
 Рекомендуемые настройки плагина:
 
 ```txt
-Responsive:
-  Sizing: Percent scale
-  Root frame: Fill parent
+Sizing:
+  Mode: Percent scale
+  Root: Fill parent
   Use Figma anchors: on
 
-Constraints:
+Constraints & text:
   Aspect ratio: Images only
   UISizeConstraint: off
-
-Text:
   TextScaled: on
   Min text: 9
   Max scale: 1.15
 
-Roblox UI:
+Layout:
   UIListLayout: on
   UIPadding: on
   UIGradient: on
@@ -613,7 +611,7 @@ Button / Play
 
 ```luau
 game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages["vide-ripple"]
+game.ReplicatedStorage.Packages.VideRipple
 ```
 
 Если они лежат в другом месте, поменяй require paths в плагине.

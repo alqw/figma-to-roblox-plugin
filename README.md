@@ -32,7 +32,7 @@ game.ReplicatedStorage.Packages.Vide
 game.ReplicatedStorage.Packages.React
 game.ReplicatedStorage.Packages.ReactRoblox
 game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages["vide-ripple"]
+game.ReplicatedStorage.Packages.VideRipple
 ```
 
 If your Wally aliases or Rojo mapping are different, edit the require path fields in the plugin before exporting.
@@ -173,7 +173,7 @@ The generated code expects Ripple and the Vide Ripple adapter modules by default
 
 ```luau
 game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages["vide-ripple"]
+game.ReplicatedStorage.Packages.VideRipple
 ```
 
 Change those require paths in the plugin if your Roblox project stores packages somewhere else.
