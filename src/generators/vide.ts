@@ -102,7 +102,7 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   reactRobloxRequirePath: "game.ReplicatedStorage.Packages.ReactRoblox",
   storyRequirePath: "",
   rippleRequirePath: "game.ReplicatedStorage.Packages.Ripple",
-  videRippleRequirePath: "game.ReplicatedStorage.Packages[\"vide-ripple\"]",
+  videRippleRequirePath: "game.ReplicatedStorage.Packages.VideRipple",
 };
 
 export function generateVide(document: UiDocument, rawSettings: ExportSettings): ExportResult {
@@ -135,10 +135,9 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   if (animationPlans.size > 0) {
     lines.push("local changed = vide.changed");
     lines.push(`local ripple = require(${settings.rippleRequirePath})`);
-    lines.push(`local rippleVide = require(${settings.videRippleRequirePath})`);
-    lines.push("local useSpring = rippleVide.useSpring or ripple.useSpring");
-    lines.push("local rippleConfig = ripple.config or rippleVide.config or {}");
-    lines.push("local springConfig = rippleConfig.stiff or (rippleConfig.spring and rippleConfig.spring.stiff) or { tension = 260, friction = 22 }");
+    lines.push(`local videRipple = require(${settings.videRippleRequirePath})`);
+    lines.push("local useSpring = videRipple.useSpring");
+    lines.push("local springConfig = ripple.config.stiff");
   }
   lines.push("");
   lines.push(...renderAssets(document.assets, settings));

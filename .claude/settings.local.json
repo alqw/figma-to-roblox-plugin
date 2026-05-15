@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -n \"^return\\\\|return {\\\\|return \\\\`return\" \"D:/alq/code/roblox/figma-to-roblox/src/generators/vide.ts\" \"D:/alq/code/roblox/figma-to-roblox/src/generators/reactRoblox.ts\")",
+      "Bash(grep -n \"lines.push.\\\\`return\\\\|lines.push\\(.return\" \"D:/alq/code/roblox/figma-to-roblox/src/generators/vide.ts\" \"D:/alq/code/roblox/figma-to-roblox/src/generators/reactRoblox.ts\")"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "katho/figma-to-roblox"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+[dependencies]
+Charm = "littensy/charm@0.10.0"
+Ripple = "littensy/ripple@0.10.1"
+Vide = "centau/vide@0.4.0"
+VideCharm = "littensy/vide-charm@0.3.0"
+VideRipple = "littensy/vide-ripple@0.10.2"

@@ -119,7 +119,7 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   reactRobloxRequirePath: "game.ReplicatedStorage.Packages.ReactRoblox",
   storyRequirePath: "",
   rippleRequirePath: "game.ReplicatedStorage.Packages.Ripple",
-  videRippleRequirePath: "game.ReplicatedStorage.Packages[\"vide-ripple\"]",
+  videRippleRequirePath: "game.ReplicatedStorage.Packages.VideRipple",
 };
 
 export function generateReactRoblox(document: UiDocument, rawSettings: ExportSettings): ExportResult {
@@ -147,7 +147,7 @@ export function generateReactRoblox(document: UiDocument, rawSettings: ExportSet
 
   if (animationPlans.size > 0) {
     lines.push(`local ripple = require(${settings.rippleRequirePath})`);
-    lines.push("local springConfig = (ripple.config and ripple.config.stiff) or (ripple.config and ripple.config.spring and ripple.config.spring.stiff) or { tension = 260, friction = 22 }");
+    lines.push("local springConfig = ripple.config.stiff");
   }
 
   lines.push("");

@@ -53,11 +53,9 @@ function renderVideStory(document: UiDocument, settings: ExportSettings, moduleR
   lines.push(indent(3, "BackgroundTransparency = 1,"));
   lines.push(indent(3, "Size = UDim2.fromScale(1, 1),"));
   lines.push(indent(3, "ClipsDescendants = true,"));
-  lines.push(indent(3, "Visible = props.controls.Visible,"));
+  lines.push(indent(3, "Visible = function() return props.controls.Visible end,"));
   lines.push("");
-  lines.push(indent(3, "Generated = GeneratedUi({"));
-  lines.push(indent(4, "storyMode = true,"));
-  lines.push(indent(3, "}),"));
+  lines.push(indent(3, "GeneratedUi({ storyMode = true }),"));
   lines.push(indent(2, "}"));
   lines.push(indent(1, "end,"));
   lines.push("}");

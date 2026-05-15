@@ -3,25 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Figma to Roblox Vide</title>
+    <title>Figma → Roblox</title>
     <style>
       :root {
         color-scheme: light dark;
         --bg: var(--figma-color-bg, #ffffff);
         --text: var(--figma-color-text, #1f1f1f);
-        --muted: var(--figma-color-text-secondary, #6b7280);
-        --border: var(--figma-color-border, #d9d9d9);
-        --panel: var(--figma-color-bg-secondary, #f7f7f7);
-        --panel-hover: var(--figma-color-bg-hover, #eeeeee);
+        --muted: var(--figma-color-text-secondary, #8a8a8a);
+        --border: var(--figma-color-border, #e6e6e6);
+        --hover: var(--figma-color-bg-hover, #f3f3f3);
         --brand: var(--figma-color-bg-brand, #0d99ff);
         --brand-text: var(--figma-color-text-onbrand, #ffffff);
         --danger: var(--figma-color-text-danger, #c4381d);
-        --code-bg: var(--figma-color-bg, #ffffff);
+        --chip: var(--figma-color-bg-tertiary, #ececec);
       }
 
-      * {
-        box-sizing: border-box;
-      }
+      * { box-sizing: border-box; }
 
       body {
         margin: 0;
@@ -29,14 +26,12 @@
         overflow: hidden;
         background: var(--bg);
         color: var(--text);
-        font: 12px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font: 11.5px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
 
-      button,
-      input,
-      select {
-        font: inherit;
-      }
+      button, input, select, textarea { font: inherit; color: inherit; }
+
+      .hidden { display: none !important; }
 
       .shell {
         display: grid;
@@ -44,13 +39,12 @@
         height: 100vh;
       }
 
-      header,
-      footer {
+      header, footer {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 10px 14px;
+        gap: 10px;
+        padding: 8px 12px;
         border-bottom: 1px solid var(--border);
       }
 
@@ -61,50 +55,42 @@
 
       h1 {
         margin: 0;
-        font-size: 13px;
-        font-weight: 700;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
       }
 
       .actions {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 4px;
       }
 
-      .button {
-        min-height: 30px;
-        padding: 0 11px;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: var(--bg);
+      .btn {
+        min-height: 26px;
+        padding: 0 9px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        background: transparent;
         color: var(--text);
         cursor: pointer;
         white-space: nowrap;
       }
 
-      .button:hover {
-        background: var(--panel-hover);
-      }
+      .btn:hover:not(:disabled) { background: var(--hover); }
+      .btn:disabled { cursor: default; opacity: 0.35; }
 
-      .button.primary {
-        border-color: var(--brand);
+      .btn.primary {
         background: var(--brand);
         color: var(--brand-text);
+        font-weight: 600;
       }
-
-      .button.primary:hover {
-        background: var(--brand);
-      }
-
-      .button:disabled {
-        cursor: default;
-        opacity: 0.5;
-      }
+      .btn.primary:hover:not(:disabled) { filter: brightness(1.05); }
 
       .body {
         display: grid;
-        grid-template-columns: 284px 1fr;
+        grid-template-columns: 264px 1fr;
         min-height: 0;
       }
 
@@ -112,63 +98,86 @@
         min-height: 0;
         overflow: auto;
         border-right: 1px solid var(--border);
-        background: var(--panel);
       }
 
       .settings {
         display: grid;
-        gap: 16px;
-        padding: 14px;
+        gap: 4px;
+        padding: 10px 12px 16px;
       }
 
-      .group {
+      .section {
         display: grid;
-        gap: 9px;
+        gap: 6px;
+        padding: 8px 0;
       }
 
-      .group-title {
-        margin: 0;
+      .section + .section { border-top: 1px solid var(--border); }
+
+      .section-title {
+        margin: 0 0 2px;
         color: var(--muted);
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
+        font-size: 10.5px;
+        font-weight: 600;
       }
+
+      details.section > summary {
+        list-style: none;
+        cursor: pointer;
+        user-select: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      details.section > summary::-webkit-details-marker { display: none; }
+      details.section > summary::after { content: "▸"; color: var(--muted); font-size: 9px; }
+      details.section[open] > summary::after { content: "▾"; }
 
       .field {
         display: grid;
-        gap: 5px;
+        gap: 3px;
       }
 
-      .field label {
+      .field label, .field-label {
         color: var(--muted);
-        font-size: 11px;
+        font-size: 10.5px;
+      }
+
+      .field-hint {
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.4;
       }
 
       .field input[type="text"],
       .field input[type="number"],
       .field select {
         width: 100%;
-        min-height: 30px;
-        padding: 0 8px;
+        min-height: 26px;
+        padding: 0 7px;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: 5px;
         background: var(--bg);
-        color: var(--text);
       }
 
-      .two {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
+      .field input:focus,
+      .field select:focus {
+        outline: 1px solid var(--brand);
+        outline-offset: -1px;
+        border-color: var(--brand);
       }
+
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
       .check {
         display: flex;
         align-items: center;
-        gap: 8px;
-        min-height: 24px;
-        color: var(--text);
+        gap: 6px;
+        min-height: 22px;
+        cursor: pointer;
       }
+
+      .check input { margin: 0; }
 
       .content {
         display: grid;
@@ -178,73 +187,69 @@
       }
 
       .stats {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        display: flex;
+        gap: 16px;
+        padding: 7px 14px;
         border-bottom: 1px solid var(--border);
-      }
-
-      .stat {
-        display: grid;
-        gap: 2px;
-        padding: 9px 12px;
-        border-right: 1px solid var(--border);
-      }
-
-      .stat:last-child {
-        border-right: 0;
-      }
-
-      .stat strong {
-        font-size: 13px;
-      }
-
-      .stat span {
         color: var(--muted);
         font-size: 11px;
       }
 
+      .stats strong {
+        color: var(--text);
+        font-weight: 600;
+        margin-right: 4px;
+      }
+
       .tabs {
-        display: grid;
-        grid-template-columns: auto auto auto auto auto auto 1fr;
+        display: flex;
+        align-items: stretch;
         border-bottom: 1px solid var(--border);
+        overflow-x: auto;
       }
 
       .tab {
-        min-width: 82px;
-        border: 0;
-        border-right: 1px solid var(--border);
-        border-radius: 0;
-        background: var(--panel);
-      }
-
-      .tab.active {
-        background: var(--bg);
-        font-weight: 700;
-      }
-
-      .status {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        min-width: 0;
+        min-height: 28px;
         padding: 0 12px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
         color: var(--muted);
+        cursor: pointer;
         white-space: nowrap;
       }
 
-      main {
-        min-height: 0;
-        overflow: hidden;
+      .tab:hover { color: var(--text); }
+      .tab.active {
+        color: var(--text);
+        box-shadow: inset 0 -2px 0 var(--brand);
       }
 
-      .view {
-        display: none;
-        height: 100%;
+      .badge {
+        display: inline-block;
+        min-width: 14px;
+        margin-left: 5px;
+        padding: 0 4px;
+        border-radius: 7px;
+        background: var(--chip);
+        color: var(--text);
+        font-size: 9.5px;
+        font-weight: 600;
+      }
+      .tab.has-warnings .badge { background: var(--danger); color: #fff; }
+
+      .status {
+        margin-left: auto;
+        padding: 0 12px;
+        align-self: center;
+        color: var(--muted);
+        font-size: 10.5px;
       }
 
-      .view.active {
-        display: block;
-      }
+      main { min-height: 0; overflow: hidden; }
+
+      .view { display: none; height: 100%; }
+      .view.active { display: block; }
 
       textarea {
         display: block;
@@ -252,282 +257,232 @@
         height: 100%;
         min-height: 0;
         resize: none;
-        padding: 14px 16px;
+        padding: 12px 14px;
         border: 0;
         outline: 0;
-        background: var(--code-bg);
-        color: var(--text);
-        font: 11px/1.5 "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+        background: var(--bg);
+        font: 11px/1.55 "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
         tab-size: 4;
       }
 
-      .list {
-        height: 100%;
-        overflow: auto;
-        padding: 8px 14px 14px;
-      }
+      .list { height: 100%; overflow: auto; padding: 4px 14px 14px; }
 
       .row {
         display: grid;
-        gap: 4px;
-        padding: 10px 0;
+        gap: 2px;
+        padding: 8px 0;
         border-bottom: 1px solid var(--border);
       }
+      .row strong { font-weight: 600; }
+      .row.danger strong { color: var(--danger); }
+      .row span { color: var(--muted); font-size: 10.5px; }
 
-      .row strong {
-        font-weight: 700;
-      }
-
-      .row.danger strong {
-        color: var(--danger);
-      }
-
-      .row span,
-      .message {
+      .empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 4px;
+        height: 100%;
+        padding: 24px;
         color: var(--muted);
+        text-align: center;
+      }
+      .empty strong { color: var(--text); font-weight: 600; }
+
+      .message { color: var(--muted); font-size: 10.5px; }
+      .message.error { color: var(--danger); }
+
+      .help-body {
+        display: grid;
+        gap: 14px;
+        padding: 14px 16px;
+        height: 100%;
+        overflow: auto;
+        font-size: 11px;
       }
 
-      .error {
-        color: var(--danger);
+      .help-body h3 {
+        margin: 0 0 4px;
+        font-size: 11px;
+        font-weight: 600;
       }
+
+      .help-body p { margin: 0; color: var(--muted); }
+
+      .help-body code {
+        padding: 1px 5px;
+        background: var(--chip);
+        border-radius: 3px;
+        font: 10.5px/1.4 "JetBrains Mono", Consolas, monospace;
+      }
+
+      .help-grid {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 3px 12px;
+        align-items: baseline;
+      }
+      .help-grid code { white-space: nowrap; }
     </style>
   </head>
   <body>
     <div class="shell">
       <header>
-        <h1>Figma to Roblox Vide</h1>
+        <h1>Figma → Roblox</h1>
         <div class="actions">
-          <button class="button" id="copy">Copy</button>
-          <button class="button" id="download">Download .luau</button>
-          <button class="button primary" id="export">Export selected</button>
+          <button class="btn" id="copy" disabled>Copy</button>
+          <button class="btn" id="download" disabled>Download</button>
+          <button class="btn primary" id="export">Export selection</button>
         </div>
       </header>
 
       <div class="body">
         <aside>
           <form class="settings" id="settings">
-            <section class="group">
-              <p class="group-title">Module</p>
+            <section class="section">
+              <p class="section-title">Framework</p>
               <div class="field">
-                <label for="target">Framework</label>
                 <select id="target" name="target">
                   <option value="vide" selected>Vide</option>
                   <option value="react-roblox">React Luau</option>
                 </select>
               </div>
               <div class="field">
-                <label for="rootName">Function name</label>
+                <label for="rootName">Component name</label>
                 <input id="rootName" name="rootName" type="text" value="App" spellcheck="false" />
               </div>
-              <label class="check">
-                <input name="includeScreenGui" type="checkbox" checked />
-                Include ScreenGui
-              </label>
-              <label class="check">
-                <input name="includeStory" type="checkbox" checked />
-                UI Labs story
-              </label>
-              <div class="field">
-                <label for="videRequirePath">Vide require path</label>
+              <label class="check"><input name="includeScreenGui" type="checkbox" checked /> Wrap in ScreenGui</label>
+              <label class="check"><input name="includeStory" type="checkbox" checked /> UI Labs .story.luau</label>
+            </section>
+
+            <details class="section">
+              <summary><p class="section-title">Require paths</p></summary>
+              <div class="field" data-show-when="target=vide">
+                <label for="videRequirePath">Vide</label>
                 <input id="videRequirePath" name="videRequirePath" type="text" value="game.ReplicatedStorage.Packages.Vide" spellcheck="false" />
               </div>
-              <div class="field">
-                <label for="reactRequirePath">React Luau require path</label>
+              <div class="field" data-show-when="target=react-roblox">
+                <label for="reactRequirePath">React</label>
                 <input id="reactRequirePath" name="reactRequirePath" type="text" value="game.ReplicatedStorage.Packages.React" spellcheck="false" />
               </div>
-              <div class="field">
-                <label for="reactRobloxRequirePath">ReactRoblox require path</label>
+              <div class="field" data-show-when="target=react-roblox">
+                <label for="reactRobloxRequirePath">ReactRoblox</label>
                 <input id="reactRobloxRequirePath" name="reactRobloxRequirePath" type="text" value="game.ReplicatedStorage.Packages.ReactRoblox" spellcheck="false" />
               </div>
-              <div class="field">
-                <label for="storyRequirePath">Story require path</label>
+              <div class="field" data-show-when="includeStory=true">
+                <label for="storyRequirePath">Story path</label>
                 <input id="storyRequirePath" name="storyRequirePath" type="text" placeholder="script.Parent.App" spellcheck="false" />
               </div>
-            </section>
+            </details>
 
-            <section class="group">
-              <p class="group-title">Responsive</p>
+            <section class="section">
+              <p class="section-title">Sizing</p>
               <div class="field">
-                <label for="sizingMode">Sizing</label>
                 <select id="sizingMode" name="sizingMode">
-                  <option value="scale" selected>Percent scale</option>
-                  <option value="offset">Pixel offset</option>
+                  <option value="scale" selected>Percent scale (responsive)</option>
+                  <option value="offset">Pixel offset (1:1)</option>
                 </select>
               </div>
               <div class="field">
-                <label for="rootSizing">Root frame</label>
                 <select id="rootSizing" name="rootSizing">
-                  <option value="fill" selected>Fill parent</option>
-                  <option value="design">Design size</option>
+                  <option value="fill" selected>Root: fill parent</option>
+                  <option value="design">Root: design size</option>
                 </select>
               </div>
-              <label class="check">
-                <input name="useFigmaConstraints" type="checkbox" checked />
-                Use Figma anchors
-              </label>
+              <label class="check"><input name="useFigmaConstraints" type="checkbox" checked /> Use Figma anchors</label>
             </section>
 
-            <section class="group">
-              <p class="group-title">Constraints</p>
+            <section class="section">
+              <p class="section-title">Layout</p>
+              <label class="check"><input name="includeLayout" type="checkbox" checked /> UIListLayout from Auto Layout</label>
+              <label class="check"><input name="includePadding" type="checkbox" checked /> UIPadding from Auto Layout</label>
+              <label class="check"><input name="includeGradients" type="checkbox" checked /> UIGradient from fills</label>
+            </section>
+
+            <details class="section">
+              <summary><p class="section-title">Constraints &amp; text</p></summary>
               <div class="field">
-                <label for="aspectRatioMode">Aspect ratio</label>
+                <label for="aspectRatioMode">UIAspectRatioConstraint</label>
                 <select id="aspectRatioMode" name="aspectRatioMode">
                   <option value="images" selected>Images only</option>
                   <option value="all">All nodes</option>
                   <option value="none">Off</option>
                 </select>
               </div>
-              <label class="check">
-                <input name="includeSizeConstraints" type="checkbox" />
-                UISizeConstraint
-              </label>
-              <div class="two">
-                <div class="field">
-                  <label for="minSizeScale">Min</label>
-                  <input id="minSizeScale" name="minSizeScale" type="number" min="0.05" max="10" step="0.05" value="0.5" />
-                </div>
-                <div class="field">
-                  <label for="maxSizeScale">Max</label>
-                  <input id="maxSizeScale" name="maxSizeScale" type="number" min="0.05" max="20" step="0.05" value="1.5" />
-                </div>
+              <label class="check"><input name="includeSizeConstraints" type="checkbox" /> UISizeConstraint min/max</label>
+              <div class="two" data-show-when="includeSizeConstraints=true">
+                <div class="field"><label for="minSizeScale">Min</label><input id="minSizeScale" name="minSizeScale" type="number" min="0.05" max="10" step="0.05" value="0.5" /></div>
+                <div class="field"><label for="maxSizeScale">Max</label><input id="maxSizeScale" name="maxSizeScale" type="number" min="0.05" max="20" step="0.05" value="1.5" /></div>
               </div>
-            </section>
-
-            <section class="group">
-              <p class="group-title">Text</p>
-              <label class="check">
-                <input name="textScaling" type="checkbox" checked />
-                TextScaled
-              </label>
-              <div class="two">
-                <div class="field">
-                  <label for="minTextSize">Min text</label>
-                  <input id="minTextSize" name="minTextSize" type="number" min="1" max="100" step="1" value="9" />
-                </div>
-                <div class="field">
-                  <label for="maxTextScale">Max scale</label>
-                  <input id="maxTextScale" name="maxTextScale" type="number" min="0.1" max="5" step="0.05" value="1.15" />
-                </div>
+              <label class="check"><input name="textScaling" type="checkbox" checked /> TextScaled + UITextSizeConstraint</label>
+              <div class="two" data-show-when="textScaling=true">
+                <div class="field"><label for="minTextSize">Min px</label><input id="minTextSize" name="minTextSize" type="number" min="1" max="100" step="1" value="9" /></div>
+                <div class="field"><label for="maxTextScale">Max scale</label><input id="maxTextScale" name="maxTextScale" type="number" min="0.1" max="5" step="0.05" value="1.15" /></div>
               </div>
-            </section>
+            </details>
 
-            <section class="group">
-              <p class="group-title">Roblox UI</p>
-              <label class="check">
-                <input name="includeLayout" type="checkbox" checked />
-                UIListLayout
-              </label>
-              <label class="check">
-                <input name="includePadding" type="checkbox" checked />
-                UIPadding
-              </label>
-              <label class="check">
-                <input name="includeGradients" type="checkbox" checked />
-                UIGradient
-              </label>
-            </section>
-
-            <section class="group">
-              <p class="group-title">Assets</p>
+            <section class="section">
+              <p class="section-title">Assets</p>
               <div class="field">
-                <label for="assetProvider">Provider</label>
                 <select id="assetProvider" name="assetProvider">
-                  <option value="asphalt" selected>Asphalt</option>
+                  <option value="asphalt" selected>Asphalt (PNG → rbxassetid)</option>
                   <option value="placeholder">Manual ids</option>
                 </select>
               </div>
-              <label class="check">
-                <input name="exportAssetFiles" type="checkbox" checked />
-                Export PNG files
-              </label>
-              <div class="two">
-                <div class="field">
-                  <label for="asphaltCreatorType">Creator</label>
-                  <select id="asphaltCreatorType" name="asphaltCreatorType">
-                    <option value="user" selected>User</option>
-                    <option value="group">Group</option>
-                  </select>
+              <div data-show-when="assetProvider=asphalt" class="section" style="border:0; padding:0; gap:6px;">
+                <label class="check"><input name="exportAssetFiles" type="checkbox" checked /> Export PNG files</label>
+                <div class="two">
+                  <div class="field">
+                    <label for="asphaltCreatorType">Creator</label>
+                    <select id="asphaltCreatorType" name="asphaltCreatorType">
+                      <option value="user" selected>User</option>
+                      <option value="group">Group</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="asphaltCreatorId">Creator id</label>
+                    <input id="asphaltCreatorId" name="asphaltCreatorId" type="number" min="0" step="1" value="0" />
+                  </div>
                 </div>
-                <div class="field">
-                  <label for="asphaltCreatorId">Creator id</label>
-                  <input id="asphaltCreatorId" name="asphaltCreatorId" type="number" min="0" step="1" value="0" />
+                <div class="field"><label for="asphaltAssetsPath">PNG folder</label><input id="asphaltAssetsPath" name="asphaltAssetsPath" type="text" value="assets" spellcheck="false" /></div>
+                <div class="field"><label for="asphaltOutputPath">Codegen output</label><input id="asphaltOutputPath" name="asphaltOutputPath" type="text" value="src/assets" spellcheck="false" /></div>
+                <div class="field"><label for="asphaltRequirePath">ASSETS path</label><input id="asphaltRequirePath" name="asphaltRequirePath" type="text" value="game.ReplicatedStorage.Assets" spellcheck="false" /></div>
+                <div class="two">
+                  <div class="field">
+                    <label for="asphaltCodegenStyle">Codegen</label>
+                    <select id="asphaltCodegenStyle" name="asphaltCodegenStyle">
+                      <option value="flat" selected>Flat</option>
+                      <option value="nested">Nested</option>
+                    </select>
+                  </div>
+                  <label class="check" style="align-self:end;"><input name="asphaltStripExtensions" type="checkbox" checked /> Strip ext</label>
                 </div>
-              </div>
-              <div class="field">
-                <label for="asphaltAssetsPath">PNG folder</label>
-                <input id="asphaltAssetsPath" name="asphaltAssetsPath" type="text" value="assets" spellcheck="false" />
-              </div>
-              <div class="field">
-                <label for="asphaltOutputPath">Codegen output</label>
-                <input id="asphaltOutputPath" name="asphaltOutputPath" type="text" value="src/assets" spellcheck="false" />
-              </div>
-              <div class="field">
-                <label for="asphaltRequirePath">Assets require path</label>
-                <input id="asphaltRequirePath" name="asphaltRequirePath" type="text" value="game.ReplicatedStorage.Assets" spellcheck="false" />
-              </div>
-              <div class="two">
-                <div class="field">
-                  <label for="asphaltCodegenStyle">Codegen style</label>
-                  <select id="asphaltCodegenStyle" name="asphaltCodegenStyle">
-                    <option value="flat" selected>Flat</option>
-                    <option value="nested">Nested</option>
-                  </select>
+                <div class="two">
+                  <label class="check"><input name="asphaltContent" type="checkbox" checked /> Content ids</label>
+                  <label class="check"><input name="asphaltBleed" type="checkbox" checked /> Alpha bleed</label>
                 </div>
-                <label class="check">
-                  <input name="asphaltStripExtensions" type="checkbox" checked />
-                  Strip ext
-                </label>
-              </div>
-              <div class="two">
-                <label class="check">
-                  <input name="asphaltContent" type="checkbox" checked />
-                  Content ids
-                </label>
-                <label class="check">
-                  <input name="asphaltBleed" type="checkbox" checked />
-                  Alpha bleed
-                </label>
               </div>
             </section>
 
-            <section class="group">
-              <p class="group-title">Animations</p>
+            <section class="section">
+              <p class="section-title">Animations</p>
               <div class="field">
-                <label for="animationProvider">Provider</label>
                 <select id="animationProvider" name="animationProvider">
-                  <option value="ripple" selected>Ripple</option>
+                  <option value="ripple" selected>Ripple springs</option>
                   <option value="none">None</option>
                 </select>
               </div>
-              <label class="check">
-                <input name="animateButtons" type="checkbox" checked />
-                Animate buttons
-              </label>
-              <label class="check">
-                <input name="animateTaggedNodes" type="checkbox" checked />
-                Use @hover tags
-              </label>
-              <div class="two">
-                <div class="field">
-                  <label for="hoverScale">Hover</label>
-                  <input id="hoverScale" name="hoverScale" type="number" min="0.1" max="3" step="0.01" value="1.04" />
+              <div data-show-when="animationProvider=ripple" class="section" style="border:0; padding:0; gap:6px;">
+                <label class="check"><input name="animateButtons" type="checkbox" checked /> Auto-animate buttons</label>
+                <label class="check"><input name="animateTaggedNodes" type="checkbox" checked /> Respect <code style="margin-left:2px;">@hover</code> / <code>@press</code></label>
+                <div class="two">
+                  <div class="field"><label for="hoverScale">Hover</label><input id="hoverScale" name="hoverScale" type="number" min="0.1" max="3" step="0.01" value="1.04" /></div>
+                  <div class="field"><label for="pressScale">Press</label><input id="pressScale" name="pressScale" type="number" min="0.1" max="3" step="0.01" value="0.96" /></div>
                 </div>
-                <div class="field">
-                  <label for="pressScale">Press</label>
-                  <input id="pressScale" name="pressScale" type="number" min="0.1" max="3" step="0.01" value="0.96" />
-                </div>
-              </div>
-              <div class="field">
-                <label for="enterScale">Enter scale</label>
-                <input id="enterScale" name="enterScale" type="number" min="0.1" max="3" step="0.01" value="0.96" />
-              </div>
-              <div class="field">
-                <label for="rippleRequirePath">Ripple require path</label>
-                <input id="rippleRequirePath" name="rippleRequirePath" type="text" value="game.ReplicatedStorage.Packages.Ripple" spellcheck="false" />
-              </div>
-              <div class="field">
-                <label for="videRippleRequirePath">Vide Ripple require path</label>
-                <input id="videRippleRequirePath" name="videRippleRequirePath" type="text" value='game.ReplicatedStorage.Packages["vide-ripple"]' spellcheck="false" />
+                <div class="field"><label for="enterScale">Enter scale</label><input id="enterScale" name="enterScale" type="number" min="0.1" max="3" step="0.01" value="0.96" /></div>
+                <div class="field"><label for="rippleRequirePath">Ripple path</label><input id="rippleRequirePath" name="rippleRequirePath" type="text" value="game.ReplicatedStorage.Packages.Ripple" spellcheck="false" /></div>
+                <div class="field" data-show-when="target=vide"><label for="videRippleRequirePath">VideRipple path</label><input id="videRippleRequirePath" name="videRippleRequirePath" type="text" value="game.ReplicatedStorage.Packages.VideRipple" spellcheck="false" /></div>
               </div>
             </section>
           </form>
@@ -535,295 +490,299 @@
 
         <section class="content">
           <section class="stats">
-            <div class="stat"><strong id="statNodes">0</strong><span>Nodes</span></div>
-            <div class="stat"><strong id="statAssets">0</strong><span>Assets</span></div>
-            <div class="stat"><strong id="statWarnings">0</strong><span>Warnings</span></div>
-            <div class="stat"><strong id="statMode">Scale</strong><span>Mode</span></div>
+            <span><strong id="statNodes">—</strong>nodes</span>
+            <span><strong id="statAssets">—</strong>assets</span>
+            <span><strong id="statWarnings">—</strong>warnings</span>
+            <span style="margin-left:auto;" id="statMode">Vide / Asphalt</span>
           </section>
 
-          <section class="tabs">
-            <button class="button tab active" data-tab="code">Code</button>
-            <button class="button tab" data-tab="story">Story</button>
-            <button class="button tab" data-tab="asphalt">Asphalt</button>
-            <button class="button tab" data-tab="warnings">Warnings</button>
-            <button class="button tab" data-tab="assets">Assets</button>
-            <button class="button tab" data-tab="ir">IR JSON</button>
-            <div class="status" id="status">Ready</div>
+          <section class="tabs" role="tablist">
+            <button class="tab active" data-tab="code">Code</button>
+            <button class="tab" data-tab="story">Story</button>
+            <button class="tab" data-tab="asphalt">Asphalt</button>
+            <button class="tab" data-tab="warnings">Warnings<span class="badge" id="badgeWarnings">0</span></button>
+            <button class="tab" data-tab="assets">Assets<span class="badge" id="badgeAssets">0</span></button>
+            <button class="tab" data-tab="ir">IR</button>
+            <button class="tab" data-tab="help">Help</button>
+            <span class="status" id="status">Ready</span>
           </section>
 
           <main>
-            <section class="view active" data-view="code">
-              <textarea id="code" spellcheck="false"></textarea>
-            </section>
-            <section class="view" data-view="story">
-              <textarea id="story" spellcheck="false"></textarea>
-            </section>
-            <section class="view" data-view="asphalt">
-              <textarea id="asphalt" spellcheck="false"></textarea>
-            </section>
-            <section class="view" data-view="warnings">
-              <div class="list" id="warnings"></div>
-            </section>
-            <section class="view" data-view="assets">
-              <div class="list" id="assets"></div>
-            </section>
-            <section class="view" data-view="ir">
-              <textarea id="ir" spellcheck="false"></textarea>
+            <section class="view active" data-view="code"><textarea id="code" spellcheck="false" placeholder="Select a Figma frame and click Export selection. Generated Luau appears here."></textarea></section>
+            <section class="view" data-view="story"><textarea id="story" spellcheck="false" placeholder="Enable UI Labs .story.luau in Framework settings before exporting."></textarea></section>
+            <section class="view" data-view="asphalt"><textarea id="asphalt" spellcheck="false" placeholder="Pick Assets provider = Asphalt to generate asphalt.toml here."></textarea></section>
+            <section class="view" data-view="warnings"><div class="list" id="warnings"></div></section>
+            <section class="view" data-view="assets"><div class="list" id="assets"></div></section>
+            <section class="view" data-view="ir"><textarea id="ir" spellcheck="false" placeholder="UiDocument JSON appears here after export."></textarea></section>
+            <section class="view" data-view="help">
+              <div class="help-body">
+                <div>
+                  <h3>Layer-name tags</h3>
+                  <p>Add to a Figma layer name. The tag is stripped from <code>Name</code> in the output.</p>
+                </div>
+                <div>
+                  <h3>Element kind</h3>
+                  <div class="help-grid">
+                    <code>button | btn | cta | click | press</code><span>TextButton</span>
+                    <code>imagebutton | iconbutton | image-btn | icon-btn</code><span>ImageButton</span>
+                    <code>scroll | scrolling | scrollframe | scrollingframe</code><span>ScrollingFrame</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Animations</h3>
+                  <div class="help-grid">
+                    <code>@hover:grow</code><span>scale up on hover</span>
+                    <code>@hover:shrink</code><span>scale down on hover</span>
+                    <code>@press:grow</code><span>scale up while pressed</span>
+                    <code>@press:shrink</code><span>scale down while pressed</span>
+                    <code>@enter:pop</code><span>pop on mount</span>
+                    <code>@enter:fade</code><span>fade on mount</span>
+                    <code>@animate</code><span>hover:grow + press:shrink</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Tabs</h3>
+                  <p><code>@tab:&lt;value&gt;</code> on a button, <code>@panel:&lt;value&gt;</code> on the matching panel. Use <code>@tab:&lt;group&gt;:&lt;value&gt;</code> for multiple independent groups.</p>
+                  <div class="help-grid">
+                    <code>@tab:weapons</code><span>tab button, group <code>main</code></span>
+                    <code>@panel:weapons</code><span>matching panel</span>
+                    <code>@tab:shop:daily</code><span>tab in <code>shop</code> group</span>
+                    <code>@default</code><span>mark active on mount</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Show / hide / toggle</h3>
+                  <div class="help-grid">
+                    <code>@show:&lt;target&gt;</code><span>trigger: show</span>
+                    <code>@hide:&lt;target&gt;</code><span>trigger: hide</span>
+                    <code>@toggle:&lt;target&gt;</code><span>trigger: flip</span>
+                    <code>@visible:&lt;target&gt;</code><span>panel, starts visible</span>
+                    <code>@hidden:&lt;target&gt;</code><span>panel, starts hidden</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Scrolling</h3>
+                  <div class="help-grid">
+                    <code>@scroll:x | y | xy</code><span>force scroll direction</span>
+                    <code>@scrollbar:hidden | thin | default</code><span>native bar style</span>
+                    <code>@scrollthickness:&lt;n&gt;</code><span>thickness in px</span>
+                    <code>@scrollbar:x | y</code><span>(child) custom track</span>
+                    <code>@scrollthumb</code><span>(grandchild) custom thumb</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Wally aliases</h3>
+                  <p>Defaults: <code>Vide</code>, <code>React</code>, <code>ReactRoblox</code>, <code>Ripple</code>, <code>VideRipple</code> under <code>ReplicatedStorage.Packages</code>. Override in the sidebar if your Rojo mapping differs.</p>
+                </div>
+              </div>
             </section>
           </main>
         </section>
       </div>
 
       <footer>
-        <span class="message" id="message">Ready.</span>
+        <span class="message" id="message">Select a layer in Figma, then click Export selection.</span>
         <div class="actions">
-          <button class="button" id="downloadStory">Download .story.luau</button>
-          <button class="button" id="downloadAsphalt">Download asphalt.toml</button>
-          <button class="button" id="downloadAsphaltReadme">Download asset guide</button>
-          <button class="button" id="downloadAssetFiles">Download PNGs</button>
-          <button class="button" id="downloadAssets">Download assets.json</button>
-          <button class="button" id="close">Close</button>
+          <button class="btn" id="downloadStory" disabled>.story.luau</button>
+          <button class="btn" id="downloadAsphalt" disabled>asphalt.toml</button>
+          <button class="btn" id="downloadAsphaltReadme" disabled>Asset guide</button>
+          <button class="btn" id="downloadAssetFiles" disabled>PNGs</button>
+          <button class="btn" id="downloadAssets" disabled>assets.json</button>
+          <button class="btn" id="close">Close</button>
         </div>
       </footer>
     </div>
 
     <script>
       const state = {
-        code: "",
-        storyCode: "",
-        storyFileName: "App.story.luau",
-        asphaltToml: "",
-        asphaltFileName: "asphalt.toml",
-        asphaltReadme: "",
-        assetFiles: [],
-        ir: null,
-        warnings: [],
-        stats: {
-          nodes: 0,
-          assets: 0,
-          warnings: 0,
-        },
+        code: "", storyCode: "", storyFileName: "App.story.luau",
+        asphaltToml: "", asphaltFileName: "asphalt.toml", asphaltReadme: "",
+        assetFiles: [], ir: null, warnings: [], stats: { nodes: 0, assets: 0, warnings: 0 },
       };
 
-      const $ = (selector) => document.querySelector(selector);
-      const $$ = (selector) => Array.prototype.slice.call(document.querySelectorAll(selector));
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
       const form = $("#settings");
-      const code = $("#code");
-      const story = $("#story");
-      const asphalt = $("#asphalt");
-      const ir = $("#ir");
-      const warnings = $("#warnings");
-      const assets = $("#assets");
-      const status = $("#status");
-      const message = $("#message");
-      const defaultRequirePaths = {
+      const code = $("#code"), story = $("#story"), asphalt = $("#asphalt"), ir = $("#ir");
+      const warningsList = $("#warnings"), assetsList = $("#assets");
+      const status = $("#status"), message = $("#message");
+      const defaults = {
         vide: "game.ReplicatedStorage.Packages.Vide",
         react: "game.ReplicatedStorage.Packages.React",
         reactRoblox: "game.ReplicatedStorage.Packages.ReactRoblox",
         ripple: "game.ReplicatedStorage.Packages.Ripple",
-        videRipple: 'game.ReplicatedStorage.Packages["vide-ripple"]',
+        videRipple: "game.ReplicatedStorage.Packages.VideRipple",
       };
 
       restoreSettings();
+      applyConditionalVisibility();
       updateModeStat();
+      renderWarnings([]);
+      renderAssets([]);
+      updateDownloadButtons();
 
       $("#export").addEventListener("click", () => {
-        setStatus("Exporting...");
+        setStatus("Exporting…");
         setMessage("Reading selection.");
-        parent.postMessage(
-          {
-            pluginMessage: {
-              type: "export-selection",
-              settings: collectSettings(),
-            },
-          },
-          "*",
-        );
+        parent.postMessage({ pluginMessage: { type: "export-selection", settings: collectSettings() } }, "*");
       });
 
       form.addEventListener("change", () => {
         saveSettings();
+        applyConditionalVisibility();
         updateModeStat();
       });
 
-      form.addEventListener("input", () => {
-        saveSettings();
-      });
+      form.addEventListener("input", saveSettings);
 
       $("#copy").addEventListener("click", async () => {
-        if (!state.code) {
-          setMessage("Nothing to copy.", true);
-          return;
-        }
-
-        try {
-          await navigator.clipboard.writeText(state.code);
-          setMessage("Copied Luau code.");
-        } catch (_error) {
-          code.focus();
-          code.select();
-          document.execCommand("copy");
-          setMessage("Copied Luau code.");
-        }
+        if (!state.code) return;
+        try { await navigator.clipboard.writeText(state.code); setMessage("Copied Luau code."); }
+        catch (_e) { code.focus(); code.select(); document.execCommand("copy"); setMessage("Copied Luau code."); }
       });
 
       $("#download").addEventListener("click", () => {
-        if (!state.code) {
-          setMessage("Generate code first.", true);
-          return;
-        }
-
-        const settings = collectSettings();
-        downloadText(sanitizeFileName(settings.rootName || "App") + ".luau", state.code, "text/plain;charset=utf-8");
+        if (!state.code) return;
+        downloadText(sanitizeFileName(collectSettings().rootName || "App") + ".luau", state.code, "text/plain;charset=utf-8");
       });
 
       $("#downloadStory").addEventListener("click", () => {
-        if (!state.storyCode) {
-          setMessage("Generate a UI Labs story first.", true);
-          return;
-        }
-
-        downloadText(state.storyFileName || "App.story.luau", state.storyCode, "text/plain;charset=utf-8");
+        if (!state.storyCode) return;
+        downloadText(state.storyFileName, state.storyCode, "text/plain;charset=utf-8");
       });
 
       $("#downloadAsphalt").addEventListener("click", () => {
-        if (!state.asphaltToml) {
-          setMessage("Generate Asphalt files first.", true);
-          return;
-        }
-
-        downloadText(state.asphaltFileName || "asphalt.toml", state.asphaltToml, "text/plain;charset=utf-8");
+        if (!state.asphaltToml) return;
+        downloadText(state.asphaltFileName, state.asphaltToml, "text/plain;charset=utf-8");
       });
 
       $("#downloadAsphaltReadme").addEventListener("click", () => {
-        if (!state.asphaltReadme) {
-          setMessage("Generate an Asphalt guide first.", true);
-          return;
-        }
-
+        if (!state.asphaltReadme) return;
         downloadText("ASPHALT_ASSETS.md", state.asphaltReadme, "text/markdown;charset=utf-8");
       });
 
       $("#downloadAssetFiles").addEventListener("click", () => {
-        if (!state.assetFiles.length) {
-          setMessage("No exported PNG files. Enable Asphalt and Export PNG files.", true);
-          return;
-        }
-
-        state.assetFiles.forEach((file, index) => {
-          window.setTimeout(() => {
-            downloadBinary(file.fileName || pathBaseName(file.path), file.bytes || [], "image/png");
-          }, index * 80);
+        if (!state.assetFiles.length) return;
+        state.assetFiles.forEach((file, i) => {
+          window.setTimeout(() => downloadBinary(file.fileName || pathBaseName(file.path), file.bytes || [], "image/png"), i * 80);
         });
-        setMessage("PNG files downloaded. Put them into the Asphalt PNG folder.");
+        setMessage("PNG files downloaded.");
       });
 
       $("#downloadAssets").addEventListener("click", () => {
-        if (!state.ir) {
-          setMessage("Generate assets first.", true);
-          return;
-        }
-
+        if (!state.ir) return;
         downloadText("assets.json", JSON.stringify({ assets: state.ir.assets || [] }, null, 2), "application/json;charset=utf-8");
       });
 
-      $("#close").addEventListener("click", () => {
-        parent.postMessage({ pluginMessage: { type: "close" } }, "*");
-      });
+      $("#close").addEventListener("click", () => parent.postMessage({ pluginMessage: { type: "close" } }, "*"));
 
       $$("[data-tab]").forEach((tab) => {
         tab.addEventListener("click", () => {
           const name = tab.getAttribute("data-tab");
-          $$("[data-tab]").forEach((item) => item.classList.toggle("active", item === tab));
-          $$("[data-view]").forEach((view) => {
-            view.classList.toggle("active", view.getAttribute("data-view") === name);
-          });
+          $$("[data-tab]").forEach((t) => t.classList.toggle("active", t === tab));
+          $$("[data-view]").forEach((v) => v.classList.toggle("active", v.getAttribute("data-view") === name));
         });
       });
 
       window.onmessage = (event) => {
-        const pluginMessage = event.data.pluginMessage;
-        if (!pluginMessage) {
-          return;
-        }
+        const m = event.data.pluginMessage;
+        if (!m) return;
+        if (m.type === "export-error") { setStatus("Error"); setMessage(m.message, true); return; }
+        if (m.type !== "export-result") return;
 
-        if (pluginMessage.type === "export-error") {
-          setStatus("Error");
-          setMessage(pluginMessage.message, true);
-          return;
-        }
-
-        if (pluginMessage.type !== "export-result") {
-          return;
-        }
-
-        const result = pluginMessage.result;
-        state.code = result.code;
-        state.storyCode = result.storyCode || "";
-        state.storyFileName = result.storyFileName || "App.story.luau";
-        state.asphaltToml = result.asphaltToml || "";
-        state.asphaltFileName = result.asphaltFileName || "asphalt.toml";
-        state.asphaltReadme = result.asphaltReadme || "";
-        state.assetFiles = result.assetFiles || [];
-        state.ir = result.ir;
-        state.warnings = result.warnings || [];
-        state.stats = pluginMessage.stats;
+        const r = m.result;
+        state.code = r.code || "";
+        state.storyCode = r.storyCode || "";
+        state.storyFileName = r.storyFileName || "App.story.luau";
+        state.asphaltToml = r.asphaltToml || "";
+        state.asphaltFileName = r.asphaltFileName || "asphalt.toml";
+        state.asphaltReadme = r.asphaltReadme || "";
+        state.assetFiles = r.assetFiles || [];
+        state.ir = r.ir || null;
+        state.warnings = r.warnings || [];
+        state.stats = m.stats || { nodes: 0, assets: 0, warnings: 0 };
 
         code.value = state.code;
         story.value = state.storyCode;
         asphalt.value = state.asphaltToml;
-        ir.value = JSON.stringify(state.ir, null, 2);
+        ir.value = state.ir ? JSON.stringify(state.ir, null, 2) : "";
         renderWarnings(state.warnings);
-        renderAssets(state.ir.assets || []);
+        renderAssets((state.ir && state.ir.assets) || []);
         renderStats(state.stats);
+        updateDownloadButtons();
 
         setStatus("Generated");
-        setMessage(state.asphaltToml ? "Roblox UI and Asphalt files are ready." : "Roblox UI module is ready.");
+        setMessage(state.asphaltToml ? "Roblox UI and Asphalt files ready." : "Roblox UI module ready.");
       };
 
+      function applyConditionalVisibility() {
+        const settings = collectSettings();
+        $$("[data-show-when]").forEach((el) => {
+          const expression = el.getAttribute("data-show-when") || "";
+          const ok = expression.split(",").every((clause) => {
+            const [key, expected] = clause.split("=").map((s) => s.trim());
+            const cur = settings[key];
+            if (expected === "true") return cur === true;
+            if (expected === "false") return cur === false;
+            return String(cur) === expected;
+          });
+          el.classList.toggle("hidden", !ok);
+        });
+      }
+
+      function updateDownloadButtons() {
+        $("#copy").disabled = !state.code;
+        $("#download").disabled = !state.code;
+        $("#downloadStory").disabled = !state.storyCode;
+        $("#downloadAsphalt").disabled = !state.asphaltToml;
+        $("#downloadAsphaltReadme").disabled = !state.asphaltReadme;
+        $("#downloadAssetFiles").disabled = !state.assetFiles.length;
+        $("#downloadAssets").disabled = !(state.ir && state.ir.assets && state.ir.assets.length);
+      }
+
       function collectSettings() {
-        const data = new FormData(form);
+        const d = new FormData(form);
         return {
-          target: String(data.get("target") || "vide"),
-          includeScreenGui: data.has("includeScreenGui"),
-          includeStory: data.has("includeStory"),
-          rootName: String(data.get("rootName") || "App").trim() || "App",
-          sizingMode: String(data.get("sizingMode") || "scale"),
-          rootSizing: String(data.get("rootSizing") || "fill"),
-          useFigmaConstraints: data.has("useFigmaConstraints"),
-          aspectRatioMode: String(data.get("aspectRatioMode") || "images"),
-          includeSizeConstraints: data.has("includeSizeConstraints"),
-          minSizeScale: readNumber(data.get("minSizeScale"), 0.5),
-          maxSizeScale: readNumber(data.get("maxSizeScale"), 1.5),
-          textScaling: data.has("textScaling"),
-          minTextSize: readNumber(data.get("minTextSize"), 9),
-          maxTextScale: readNumber(data.get("maxTextScale"), 1.15),
-          includeGradients: data.has("includeGradients"),
-          includeLayout: data.has("includeLayout"),
-          includePadding: data.has("includePadding"),
-          assetProvider: String(data.get("assetProvider") || "asphalt"),
-          exportAssetFiles: data.has("exportAssetFiles"),
-          asphaltCreatorType: String(data.get("asphaltCreatorType") || "user"),
-          asphaltCreatorId: readNumber(data.get("asphaltCreatorId"), 0),
-          asphaltAssetsPath: String(data.get("asphaltAssetsPath") || "assets").trim() || "assets",
-          asphaltOutputPath: String(data.get("asphaltOutputPath") || "src/assets").trim() || "src/assets",
-          asphaltRequirePath: String(data.get("asphaltRequirePath") || "game.ReplicatedStorage.Assets").trim(),
-          asphaltCodegenStyle: String(data.get("asphaltCodegenStyle") || "flat"),
-          asphaltStripExtensions: data.has("asphaltStripExtensions"),
-          asphaltContent: data.has("asphaltContent"),
-          asphaltBleed: data.has("asphaltBleed"),
-          animationProvider: String(data.get("animationProvider") || "ripple"),
-          animateButtons: data.has("animateButtons"),
-          animateTaggedNodes: data.has("animateTaggedNodes"),
-          hoverScale: readNumber(data.get("hoverScale"), 1.04),
-          pressScale: readNumber(data.get("pressScale"), 0.96),
-          enterScale: readNumber(data.get("enterScale"), 0.96),
-          videRequirePath: String(data.get("videRequirePath") || defaultRequirePaths.vide).trim(),
-          reactRequirePath: String(data.get("reactRequirePath") || defaultRequirePaths.react).trim(),
-          reactRobloxRequirePath: String(data.get("reactRobloxRequirePath") || defaultRequirePaths.reactRoblox).trim(),
-          storyRequirePath: String(data.get("storyRequirePath") || "").trim(),
-          rippleRequirePath: String(data.get("rippleRequirePath") || defaultRequirePaths.ripple).trim(),
-          videRippleRequirePath: String(data.get("videRippleRequirePath") || defaultRequirePaths.videRipple).trim(),
+          target: String(d.get("target") || "vide"),
+          includeScreenGui: d.has("includeScreenGui"),
+          includeStory: d.has("includeStory"),
+          rootName: String(d.get("rootName") || "App").trim() || "App",
+          sizingMode: String(d.get("sizingMode") || "scale"),
+          rootSizing: String(d.get("rootSizing") || "fill"),
+          useFigmaConstraints: d.has("useFigmaConstraints"),
+          aspectRatioMode: String(d.get("aspectRatioMode") || "images"),
+          includeSizeConstraints: d.has("includeSizeConstraints"),
+          minSizeScale: readNumber(d.get("minSizeScale"), 0.5),
+          maxSizeScale: readNumber(d.get("maxSizeScale"), 1.5),
+          textScaling: d.has("textScaling"),
+          minTextSize: readNumber(d.get("minTextSize"), 9),
+          maxTextScale: readNumber(d.get("maxTextScale"), 1.15),
+          includeGradients: d.has("includeGradients"),
+          includeLayout: d.has("includeLayout"),
+          includePadding: d.has("includePadding"),
+          assetProvider: String(d.get("assetProvider") || "asphalt"),
+          exportAssetFiles: d.has("exportAssetFiles"),
+          asphaltCreatorType: String(d.get("asphaltCreatorType") || "user"),
+          asphaltCreatorId: readNumber(d.get("asphaltCreatorId"), 0),
+          asphaltAssetsPath: String(d.get("asphaltAssetsPath") || "assets").trim() || "assets",
+          asphaltOutputPath: String(d.get("asphaltOutputPath") || "src/assets").trim() || "src/assets",
+          asphaltRequirePath: String(d.get("asphaltRequirePath") || "game.ReplicatedStorage.Assets").trim(),
+          asphaltCodegenStyle: String(d.get("asphaltCodegenStyle") || "flat"),
+          asphaltStripExtensions: d.has("asphaltStripExtensions"),
+          asphaltContent: d.has("asphaltContent"),
+          asphaltBleed: d.has("asphaltBleed"),
+          animationProvider: String(d.get("animationProvider") || "ripple"),
+          animateButtons: d.has("animateButtons"),
+          animateTaggedNodes: d.has("animateTaggedNodes"),
+          hoverScale: readNumber(d.get("hoverScale"), 1.04),
+          pressScale: readNumber(d.get("pressScale"), 0.96),
+          enterScale: readNumber(d.get("enterScale"), 0.96),
+          videRequirePath: String(d.get("videRequirePath") || defaults.vide).trim(),
+          reactRequirePath: String(d.get("reactRequirePath") || defaults.react).trim(),
+          reactRobloxRequirePath: String(d.get("reactRobloxRequirePath") || defaults.reactRoblox).trim(),
+          storyRequirePath: String(d.get("storyRequirePath") || "").trim(),
+          rippleRequirePath: String(d.get("rippleRequirePath") || defaults.ripple).trim(),
+          videRippleRequirePath: String(d.get("videRippleRequirePath") || defaults.videRipple).trim(),
         };
       }
 
@@ -835,116 +794,84 @@
       }
 
       function updateModeStat() {
-        const settings = collectSettings();
-        const framework = settings.target === "react-roblox" ? "React" : "Vide";
-        const assetsMode = settings.assetProvider === "asphalt" ? "Asphalt" : "Manual";
-        $("#statMode").textContent = framework + " / " + assetsMode;
+        const s = collectSettings();
+        const framework = s.target === "react-roblox" ? "React Luau" : "Vide";
+        const assets = s.assetProvider === "asphalt" ? "Asphalt" : "Manual";
+        $("#statMode").textContent = framework + " · " + assets;
       }
 
       function renderWarnings(items) {
+        const badge = $("#badgeWarnings");
+        badge.textContent = String(items.length);
+        badge.closest(".tab").classList.toggle("has-warnings", items.length > 0);
+
         if (!items.length) {
-          warnings.innerHTML = '<div class="row"><strong>No warnings</strong><span>Clean export.</span></div>';
+          warningsList.innerHTML = '<div class="empty"><strong>No warnings</strong><span>Clean export, or nothing selected yet.</span></div>';
           return;
         }
 
-        warnings.innerHTML = items
-          .map((item) => {
-            const node = item.nodeName ? escapeHtml(item.nodeName) : "Selection";
-            return '<div class="row danger"><strong>' + escapeHtml(item.message) + "</strong><span>" + node + "</span></div>";
-          })
-          .join("");
+        warningsList.innerHTML = items.map((item) => {
+          const node = item.nodeName ? escapeHtml(item.nodeName) : "Selection";
+          return '<div class="row danger"><strong>' + escapeHtml(item.message) + "</strong><span>" + node + "</span></div>";
+        }).join("");
       }
 
       function renderAssets(items) {
+        $("#badgeAssets").textContent = String(items.length);
         if (!items.length) {
-          assets.innerHTML = '<div class="row"><strong>No assets</strong><span>No ImageLabel placeholders were generated.</span></div>';
+          assetsList.innerHTML = '<div class="empty"><strong>No assets</strong><span>Image fills and vector layers will be listed here.</span></div>';
           return;
         }
-
-        assets.innerHTML = items
-          .map((item) => {
-            return (
-              '<div class="row"><strong>' +
-              escapeHtml(item.key) +
-              '</strong><span>' +
-              escapeHtml(item.fileName) +
-              " -> " +
-              escapeHtml(item.asphaltPath || item.fileName) +
-              " / " +
-              escapeHtml(item.reason) +
-              "</span></div>"
-            );
-          })
-          .join("");
+        assetsList.innerHTML = items.map((item) =>
+          '<div class="row"><strong>' + escapeHtml(item.key) + '</strong><span>' + escapeHtml(item.fileName) +
+          " → " + escapeHtml(item.asphaltPath || item.fileName) + " · " + escapeHtml(item.reason) + "</span></div>"
+        ).join("");
       }
 
       function readNumber(value, fallback) {
-        const parsed = Number(value);
-        return Number.isFinite(parsed) ? parsed : fallback;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : fallback;
       }
 
       function saveSettings() {
-        try {
-          localStorage.setItem("figmaToRobloxVideSettings", JSON.stringify(collectSettings()));
-        } catch (_error) {
-          return;
-        }
+        try { localStorage.setItem("figmaToRobloxSettings", JSON.stringify(collectSettings())); } catch (_e) {}
       }
 
       function restoreSettings() {
         try {
-          const raw = localStorage.getItem("figmaToRobloxVideSettings");
-          if (!raw) {
-            return;
-          }
-
+          const raw = localStorage.getItem("figmaToRobloxSettings") || localStorage.getItem("figmaToRobloxVideSettings");
+          if (!raw) return;
           const settings = JSON.parse(raw);
-          migrateRequirePathDefaults(settings);
+          migrateRequirePaths(settings);
           Object.keys(settings).forEach((key) => {
             const control = form.elements[key];
-            if (!control) {
-              return;
-            }
-
-            if (control.type === "checkbox") {
-              control.checked = Boolean(settings[key]);
-            } else {
-              control.value = settings[key];
-            }
+            if (!control) return;
+            if (control.type === "checkbox") control.checked = Boolean(settings[key]);
+            else control.value = settings[key];
           });
-        } catch (_error) {
-          return;
-        }
+        } catch (_e) {}
       }
 
-      function migrateRequirePathDefaults(settings) {
-        const legacyRequirePaths = {
+      function migrateRequirePaths(settings) {
+        const legacy = {
           videRequirePath: "game.ReplicatedStorage.Packages.vide",
           rippleRequirePath: "game.ReplicatedStorage.Packages.ripple",
-          videRippleRequirePath: 'game.ReplicatedStorage.Packages["vide-ripple"]',
+          videRippleQuoted: 'game.ReplicatedStorage.Packages["vide-ripple"]',
           rippleVideRequirePath: "game.ReplicatedStorage.Packages.RippleVide",
         };
-
-        if (!settings.videRequirePath || settings.videRequirePath === legacyRequirePaths.videRequirePath) {
-          settings.videRequirePath = defaultRequirePaths.vide;
+        if (!settings.videRequirePath || settings.videRequirePath === legacy.videRequirePath) {
+          settings.videRequirePath = defaults.vide;
         }
-
-        if (settings.rippleRequirePath === legacyRequirePaths.rippleRequirePath) {
-          settings.rippleRequirePath = defaultRequirePaths.ripple;
+        if (settings.rippleRequirePath === legacy.rippleRequirePath) {
+          settings.rippleRequirePath = defaults.ripple;
         }
-
-        if (
-          settings.videRippleRequirePath === legacyRequirePaths.videRippleRequirePath ||
-          settings.videRippleRequirePath === legacyRequirePaths.rippleVideRequirePath
-        ) {
-          settings.videRippleRequirePath = defaultRequirePaths.videRipple;
+        if (settings.videRippleRequirePath === legacy.videRippleQuoted ||
+            settings.videRippleRequirePath === legacy.rippleVideRequirePath) {
+          settings.videRippleRequirePath = defaults.videRipple;
         }
       }
 
-      function setStatus(value) {
-        status.textContent = value;
-      }
-
+      function setStatus(value) { status.textContent = value; }
       function setMessage(value, isError) {
         message.textContent = value;
         message.classList.toggle("error", Boolean(isError));
@@ -954,24 +881,17 @@
         const blob = new Blob([content], { type });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = url;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+        link.href = url; link.download = fileName;
+        document.body.appendChild(link); link.click(); link.remove();
         URL.revokeObjectURL(url);
       }
 
       function downloadBinary(fileName, bytes, type) {
-        const array = new Uint8Array(bytes);
-        const blob = new Blob([array], { type });
+        const blob = new Blob([new Uint8Array(bytes)], { type });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = url;
-        link.download = fileName || "asset.png";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+        link.href = url; link.download = fileName || "asset.png";
+        document.body.appendChild(link); link.click(); link.remove();
         URL.revokeObjectURL(url);
       }
 
@@ -981,19 +901,11 @@
       }
 
       function escapeHtml(value) {
-        return String(value)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;")
-          .replace(/'/g, "&#039;");
+        return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
       }
 
       function sanitizeFileName(value) {
-        return String(value)
-          .replace(/[^a-zA-Z0-9_ -]/g, "_")
-          .replace(/\s+/g, "_")
-          .replace(/^_+|_+$/g, "") || "App";
+        return String(value).replace(/[^a-zA-Z0-9_ -]/g, "_").replace(/\s+/g, "_").replace(/^_+|_+$/g, "") || "App";
       }
     </script>
   </body>

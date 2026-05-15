@@ -1,0 +1,86 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this project is
+
+A Figma plugin that converts selected Figma UI into pure Roblox **Luau** code, targeting either [Vide](https://centau.github.io/vide/) or React Luau. The TypeScript in this repo is **only for the Figma plugin itself** — the generated Roblox-side code is plain `.luau` with no roblox-ts, intended for Rojo + Wally + Luau projects.
+
+## Commands
+
+```bash
+npm install
+npm run build       # production bundle to dist/main.js + copy dist/ui.html
+npm run watch       # esbuild --watch for plugin development
+npm run typecheck   # tsc --noEmit
+```
+
+There are no tests in this repo.
+
+To install the plugin in Figma: `Plugins -> Development -> Import plugin from manifest...` and pick `manifest.json` after running `npm run build` (Figma loads `dist/main.js` and `dist/ui.html` per `manifest.json`).
+
+## Wally packages this targets
+
+The generated Luau assumes Wally aliases under `ReplicatedStorage.Packages`. The actual installed versions live in `wally.toml` and are checked into `Packages/` for reference — **read these when in doubt about an API**:
+
+| Wally alias    | Package                  | Used by the generator for                                |
+| -------------- | ------------------------ | -------------------------------------------------------- |
+| `Vide`         | `centau/vide@0.4.0`      | `create`, `source`, `action`, `cleanup`, `changed`       |
+| `React`        | (jsdotlua/react)         | `createElement`, `useState`, `useRef`, `useBinding`      |
+| `ReactRoblox`  | (jsdotlua/react-roblox)  | `createRoot`, `:render`                                  |
+| `Ripple`       | `littensy/ripple@0.10.2` | `createSpring`, `config.stiff` etc.                      |
+| `VideRipple`   | `littensy/vide-ripple@0.10.2` | `useSpring` hook for Vide                           |
+| `Charm`        | `littensy/charm@0.10.0`  | not currently emitted; available if you add atom support |
+| `VideCharm`    | `littensy/vide-charm@0.3.0`   | not currently emitted; `useAtom` Vide↔Charm bridge  |
+
+Important: `React` / `ReactRoblox` are **not in this repo's `wally.toml`**. End users who pick the React target must add `jsdotlua/react` + `jsdotlua/react-roblox` themselves. The Vide path is the fully supported one.
+
+## Architecture
+
+The plugin is a 3-stage pipeline. Understanding the boundaries between stages is the key to making changes safely.
+
+```
+Figma SceneNode tree  ──▶  UiDocument (IR)  ──▶  Luau code + side files
+        (extract.ts)         (types.ts)            (generators/*.ts)
+```
+
+### Stage 1 — extract (`src/extract.ts`)
+
+Walks Figma's SceneNode tree and produces a `UiDocument`. This is the only file that touches the Figma plugin API (`figma.*`, `SceneNode`, paints, layout mode, etc.). All Figma-side quirks (mixed values, `figma.mixed`, paint type detection, gradient transforms) live here.
+
+Key responsibilities:
+- Maps Figma types to a small `UiNodeKind` enum: `frame | text | image | button | image-button | scrolling-frame`. The `inferKind` function decides this from node type, fills, name patterns (`button`, `btn`, `cta`, …), and interaction tags.
+- **Tag parsing**: layer names can include `@tag:value` markers (`@hover:grow`, `@tab:weapons`, `@scroll:y`, etc.). Parsed by `readInteractions`, `readAnimationSpec`, `readScrollValue`, `readScrollbarValue`. The Help tab in `ui.html` is the user-facing reference and should be kept in sync.
+- Registers image-fill nodes and vector nodes as `AssetRef`s so generators can emit `ImageLabel`/`ImageButton` references. Actual PNG export happens later in `main.ts` via `node.exportAsync`.
+
+### Stage 2 — types (`src/types.ts`)
+
+Defines the IR contract between extract and the generators. **Both generators must handle every field defined here.** When adding a new feature, the order is usually: (1) add a field to `UiNode`/`UiDocument`/`ExportSettings`, (2) populate it in extract, (3) consume it in both `vide.ts` and `reactRoblox.ts`.
+
+### Stage 3 — generators (`src/generators/`)
+
+- `vide.ts` — emits Vide Luau. Key pattern: `create "Frame" { Name = ..., Size = ..., <child via create "X" {...}>, action(...) }`. Reactive props are emitted as `function() return ... end`. State uses `vide.source` (sources are call-as-function getters and setters).
+- `reactRoblox.ts` — emits React Luau. Format `e("Frame", { props }, { Child_1 = e(...) })`. State uses `React.useState`; refs use `React.useRef`; springs go through a generated `useRippleSpring` helper backed by `React.useBinding` + `Ripple.createSpring`.
+- `uiLabsStory.ts` — emits a `*.story.luau` companion file (one per framework).
+- `asphalt.ts` — emits `asphalt.toml` + a README for the Asphalt asset pipeline.
+
+**The two main generators are intentionally parallel.** They share the same `DEFAULT_SETTINGS` shape, the same plan-collection passes (`collectAnimationPlans`, `collectInteractionPlans`, custom scrollbar detection), and the same indentation helpers. When changing behavior of generated UI, expect to make the analogous change in both files.
+
+### Plugin shell
+
+- `src/main.ts` — Figma plugin entry. Receives `export-selection` messages from the UI, runs extract → generator(s), exports PNG bytes for Asphalt assets via `node.exportAsync`, posts results back to the iframe.
+- `src/ui.html` — the entire plugin iframe (HTML + CSS + inline JS). Sections use `data-show-when="key=value"` (or `key=true|false`) to hide irrelevant fields based on the current settings; `applyConditionalVisibility()` re-evaluates on every form change. New settings that only apply in some modes should use this pattern instead of always-visible inputs. The Help tab is the canonical place to document `@tag` vocabulary for end users.
+- `scripts/build.mjs` — esbuild bundler (IIFE, ES2017, browser target). Bundles `src/main.ts` to `dist/main.js` and copies `src/ui.html` to `dist/ui.html`.
+
+## Conventions and gotchas
+
+- **Generated Luau is Luau, not TypeScript.** Do not introduce roblox-ts patterns into generator output. Indentation is 4 spaces (see `indent()` helpers).
+- **Vide gotcha: children must be positional in the props table** — `create "Frame" { create "TextLabel" {...} }`, not `{ Foo = create "TextLabel" {...} }`. Vide's `apply` treats string keys as instance property assignments, so a named child becomes a runtime error (`Foo is not a valid member of Frame`). React Luau is the opposite — string keys in the children table become the child's `Name` property. The story generator already had this bug in the Vide path; if you touch it, keep children positional for Vide and named for React.
+- **Reactive Vide props are functions, not values.** `Visible = expr` sets the property once at construction. For something that should update, emit `Visible = function() return expr end`. The same is not needed in React — re-renders handle it.
+- **Vide actions**: `vide.action(callback)`, `vide.changed(prop, callback)`, and the `customScrollbar(...)` helper return action tables. Emit them positionally in the props table; `apply.luau` detects them via `is_action`.
+- **Require paths are user-configurable.** Every package require in generated code (`Vide`, `React`, `ReactRoblox`, `Ripple`, `VideRipple`, `Assets`) reads from `ExportSettings.*RequirePath`. Don't hardcode `game.ReplicatedStorage.Packages.X` in new generator code — add a setting field and thread it through. Wally generates PascalCase aliases (`VideRipple`, not `vide-ripple`) — match that in defaults.
+- **Ripple config**: presets live at `ripple.config.<name>` (`stiff`, `gentle`, `wobbly`, `figmaGentle`, …). There is no `ripple.config.spring.*` — that was an earlier dead fallback.
+- **Default sizing is `UDim2.fromScale`**, not `UDim2.fromOffset`. The `sizingMode` setting switches between responsive scale and pixel offsets — both code paths must work.
+- **Unsupported Figma features become warnings, not errors.** Effects, masks, mixed corner radii, rotation, angular/diamond gradients all push a `ConversionWarning` and the export continues. Follow this pattern for new edge cases rather than throwing.
+- **Asset keys**: image fills and vector nodes are registered via `registerAsset` in extract; the key is a slug of the layer name with collision suffixes. Generators reference assets through the `ASSETS` table, whose require path is configurable.
+- **`@tag` parsing is regex-based** and tags are stripped from rendered node names by `cleanNodeName`. When adding a new tag, update both the parser and `cleanNodeName`'s strip pattern.
