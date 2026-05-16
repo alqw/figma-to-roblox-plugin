@@ -101,6 +101,9 @@ function extractNode(node: SceneNode, context: ExtractContext, zIndex: number): 
     cornerRadius: readCornerRadius(node, context),
     clipsContent: "clipsContent" in node ? node.clipsContent : undefined,
     constraints: readConstraints(node),
+    anchorOverride: readAnchorOverride(node.name),
+    sizingHorizontal: readLayoutSizing(node, "layoutSizingHorizontal"),
+    sizingVertical: readLayoutSizing(node, "layoutSizingVertical"),
     animation: readAnimationSpec(node.name),
     interactions,
     scroll,
@@ -259,25 +262,105 @@ function isScrollingName(name: string): boolean {
   return /(^|[/_\-\s])(scroll|scrolling|scrollframe|scrollingframe)([/_\-\s]|$)/i.test(name);
 }
 
+// Maps `@anchor:<value>` tag in a Figma layer name to an AnchorPoint Vector2.
+// Accepts `center | c`, `tl`, `tc | t`, `tr`, `cl | l`, `cr | r`, `bl`,
+// `bc | b`, `br`. Returns undefined when the tag is absent or unknown.
+function readAnchorOverride(name: string): { x: number; y: number } | undefined {
+  const value = readTags(name, "anchor")[0];
+  if (!value) {
+    return undefined;
+  }
+  const normalized = normalizeTagPart(value);
+
+  switch (normalized) {
+    case "center":
+    case "c":
+    case "middle":
+    case "m":
+      return { x: 0.5, y: 0.5 };
+    case "tl":
+    case "topleft":
+    case "lt":
+      return { x: 0, y: 0 };
+    case "t":
+    case "tc":
+    case "top":
+    case "topcenter":
+      return { x: 0.5, y: 0 };
+    case "tr":
+    case "topright":
+    case "rt":
+      return { x: 1, y: 0 };
+    case "l":
+    case "cl":
+    case "left":
+    case "centerleft":
+      return { x: 0, y: 0.5 };
+    case "r":
+    case "cr":
+    case "right":
+    case "centerright":
+      return { x: 1, y: 0.5 };
+    case "bl":
+    case "bottomleft":
+    case "lb":
+      return { x: 0, y: 1 };
+    case "b":
+    case "bc":
+    case "bottom":
+    case "bottomcenter":
+      return { x: 0.5, y: 1 };
+    case "br":
+    case "bottomright":
+    case "rb":
+      return { x: 1, y: 1 };
+    default:
+      return undefined;
+  }
+}
+
 function readAnimationSpec(name: string): AnimationSpec | undefined {
   const spec: AnimationSpec = {};
   const pattern = /@(?:animate:)?(hover|press|enter):([a-z-]+)/gi;
   let match: RegExpExecArray | null;
 
   while ((match = pattern.exec(name)) !== null) {
-    const trigger = match[1].toLowerCase() as keyof AnimationSpec;
-    const effect = normalizeAnimationEffect(match[2]);
-    if (effect) {
-      spec[trigger] = effect;
+    const trigger = match[1].toLowerCase() as "hover" | "press" | "enter";
+    const value = match[2].toLowerCase();
+    const tintEffect = normalizeTintEffect(value);
+    if (tintEffect) {
+      const tintKey = `${trigger}Tint` as "hoverTint" | "pressTint" | "enterTint";
+      spec[tintKey] = tintEffect;
+      continue;
+    }
+    const scaleEffect = normalizeAnimationEffect(value);
+    if (scaleEffect) {
+      spec[trigger] = scaleEffect;
     }
   }
 
-  if (/@animate\b/i.test(name) && !spec.hover && !spec.press && !spec.enter) {
+  const hasAnything = spec.hover || spec.press || spec.enter || spec.hoverTint || spec.pressTint || spec.enterTint;
+  if (/@animate\b/i.test(name) && !hasAnything) {
     spec.hover = "grow";
     spec.press = "shrink";
   }
 
-  return spec.hover || spec.press || spec.enter ? spec : undefined;
+  return spec.hover || spec.press || spec.enter || spec.hoverTint || spec.pressTint || spec.enterTint ? spec : undefined;
+}
+
+function normalizeTintEffect(value: string): "lighten" | "darken" | undefined {
+  switch (value.toLowerCase()) {
+    case "lighten":
+    case "lighter":
+    case "brighten":
+      return "lighten";
+    case "darken":
+    case "darker":
+    case "dim":
+      return "darken";
+    default:
+      return undefined;
+  }
 }
 
 function readInteractions(name: string): UiInteraction[] {
@@ -601,6 +684,7 @@ function cleanNodeName(name: string): string {
     .replace(/\s*@(?:tab-panel|tab|panel|show|hide|toggle|visible|hidden)(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-)?default\b/gi, "")
     .replace(/\s*@(?:scroll|scrollbar|scrollthickness|scrollthumb|scroll-thumb|thumb)(?:[:=][^\s@]+)?/gi, "")
+    .replace(/\s*@anchor(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -639,6 +723,20 @@ function readCornerRadius(node: SceneNode, context: ExtractContext): number | un
   }
 
   return round(radius);
+}
+
+// Reads `layoutSizingHorizontal` / `layoutSizingVertical` from a Figma node.
+// These exist on any node that is a child of an Auto Layout frame OR is itself
+// an Auto Layout frame. Maps Figma's `"HUG" | "FILL" | "FIXED"` to our enum.
+function readLayoutSizing(node: SceneNode, key: "layoutSizingHorizontal" | "layoutSizingVertical"): "fixed" | "hug" | "fill" | undefined {
+  if (!(key in node)) {
+    return undefined;
+  }
+  const value = (node as unknown as Record<string, unknown>)[key];
+  if (value === "HUG") return "hug";
+  if (value === "FILL") return "fill";
+  if (value === "FIXED") return "fixed";
+  return undefined;
 }
 
 function readLayout(node: SceneNode): LayoutValue | undefined {

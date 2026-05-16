@@ -353,26 +353,27 @@
                 <input id="rootName" name="rootName" type="text" value="App" spellcheck="false" />
               </div>
               <label class="check"><input name="includeScreenGui" type="checkbox" checked /> Wrap in ScreenGui</label>
-              <label class="check"><input name="includeStory" type="checkbox" checked /> UI Labs .story.luau</label>
+              <label class="check"><input name="includeStory" type="checkbox" checked /> Generate .story.luau (Flipbook)</label>
             </section>
 
             <details class="section">
               <summary><p class="section-title">Require paths</p></summary>
               <div class="field" data-show-when="target=vide">
                 <label for="videRequirePath">Vide</label>
-                <input id="videRequirePath" name="videRequirePath" type="text" value="game.ReplicatedStorage.Packages.Vide" spellcheck="false" />
+                <input id="videRequirePath" name="videRequirePath" type="text" value="@pkg/Vide" spellcheck="false" />
               </div>
               <div class="field" data-show-when="target=react-roblox">
                 <label for="reactRequirePath">React</label>
-                <input id="reactRequirePath" name="reactRequirePath" type="text" value="game.ReplicatedStorage.Packages.React" spellcheck="false" />
+                <input id="reactRequirePath" name="reactRequirePath" type="text" value="@pkg/React" spellcheck="false" />
               </div>
               <div class="field" data-show-when="target=react-roblox">
                 <label for="reactRobloxRequirePath">ReactRoblox</label>
-                <input id="reactRobloxRequirePath" name="reactRobloxRequirePath" type="text" value="game.ReplicatedStorage.Packages.ReactRoblox" spellcheck="false" />
+                <input id="reactRobloxRequirePath" name="reactRobloxRequirePath" type="text" value="@pkg/ReactRoblox" spellcheck="false" />
               </div>
               <div class="field" data-show-when="includeStory=true">
-                <label for="storyRequirePath">Story path</label>
-                <input id="storyRequirePath" name="storyRequirePath" type="text" placeholder="script.Parent.App" spellcheck="false" />
+                <label for="storyRequirePath">Story → module path</label>
+                <input id="storyRequirePath" name="storyRequirePath" type="text" value="@client/ui/App" spellcheck="false" />
+                <span class="field-hint">Where the generated module lives. Tracks <em>Component name</em> while it's the default; edit to override.</span>
               </div>
             </details>
 
@@ -391,6 +392,8 @@
                 </select>
               </div>
               <label class="check"><input name="useFigmaConstraints" type="checkbox" checked /> Use Figma anchors</label>
+              <label class="check"><input name="autoScaleToDesign" type="checkbox" checked /> Auto-scale to design resolution</label>
+              <span class="field-hint">Wraps the root in a <code>UIScale</code> that adapts to viewport so pixel values (corners, padding, strokes) stay proportional.</span>
             </section>
 
             <section class="section">
@@ -405,8 +408,8 @@
               <div class="field">
                 <label for="aspectRatioMode">UIAspectRatioConstraint</label>
                 <select id="aspectRatioMode" name="aspectRatioMode">
-                  <option value="images" selected>Images only</option>
-                  <option value="all">All nodes</option>
+                  <option value="images">Images only</option>
+                  <option value="all" selected>All nodes</option>
                   <option value="none">Off</option>
                 </select>
               </div>
@@ -446,8 +449,8 @@
                   </div>
                 </div>
                 <div class="field"><label for="asphaltAssetsPath">PNG folder</label><input id="asphaltAssetsPath" name="asphaltAssetsPath" type="text" value="assets" spellcheck="false" /></div>
-                <div class="field"><label for="asphaltOutputPath">Codegen output</label><input id="asphaltOutputPath" name="asphaltOutputPath" type="text" value="src/assets" spellcheck="false" /></div>
-                <div class="field"><label for="asphaltRequirePath">ASSETS path</label><input id="asphaltRequirePath" name="asphaltRequirePath" type="text" value="game.ReplicatedStorage.Assets" spellcheck="false" /></div>
+                <div class="field"><label for="asphaltOutputPath">Codegen output</label><input id="asphaltOutputPath" name="asphaltOutputPath" type="text" value="src/shared/assets" spellcheck="false" /></div>
+                <div class="field"><label for="asphaltRequirePath">ASSETS path</label><input id="asphaltRequirePath" name="asphaltRequirePath" type="text" value="@shared/assets" spellcheck="false" /></div>
                 <div class="two">
                   <div class="field">
                     <label for="asphaltCodegenStyle">Codegen</label>
@@ -476,13 +479,19 @@
               <div data-show-when="animationProvider=ripple" class="section" style="border:0; padding:0; gap:6px;">
                 <label class="check"><input name="animateButtons" type="checkbox" checked /> Auto-animate buttons</label>
                 <label class="check"><input name="animateTaggedNodes" type="checkbox" checked /> Respect <code style="margin-left:2px;">@hover</code> / <code>@press</code></label>
+                <label class="check"><input name="autoCenterAnchorForAnimated" type="checkbox" checked /> Center AnchorPoint on animated (scale from center)</label>
                 <div class="two">
                   <div class="field"><label for="hoverScale">Hover</label><input id="hoverScale" name="hoverScale" type="number" min="0.1" max="3" step="0.01" value="1.04" /></div>
                   <div class="field"><label for="pressScale">Press</label><input id="pressScale" name="pressScale" type="number" min="0.1" max="3" step="0.01" value="0.96" /></div>
                 </div>
                 <div class="field"><label for="enterScale">Enter scale</label><input id="enterScale" name="enterScale" type="number" min="0.1" max="3" step="0.01" value="0.96" /></div>
-                <div class="field"><label for="rippleRequirePath">Ripple path</label><input id="rippleRequirePath" name="rippleRequirePath" type="text" value="game.ReplicatedStorage.Packages.Ripple" spellcheck="false" /></div>
-                <div class="field" data-show-when="target=vide"><label for="videRippleRequirePath">VideRipple path</label><input id="videRippleRequirePath" name="videRippleRequirePath" type="text" value="game.ReplicatedStorage.Packages.VideRipple" spellcheck="false" /></div>
+                <div class="two">
+                  <div class="field"><label for="hoverTintAmount">Hover tint</label><input id="hoverTintAmount" name="hoverTintAmount" type="number" min="0" max="1" step="0.01" value="0.15" /></div>
+                  <div class="field"><label for="pressTintAmount">Press tint</label><input id="pressTintAmount" name="pressTintAmount" type="number" min="0" max="1" step="0.01" value="0.2" /></div>
+                </div>
+                <span class="field-hint">Strength of <code>@hover:lighten</code> / <code>@press:darken</code> color shifts (0–1). 0.15 ≈ 15% toward white/black.</span>
+                <div class="field"><label for="rippleRequirePath">Ripple path</label><input id="rippleRequirePath" name="rippleRequirePath" type="text" value="@pkg/Ripple" spellcheck="false" /></div>
+                <div class="field" data-show-when="target=vide"><label for="videRippleRequirePath">VideRipple path</label><input id="videRippleRequirePath" name="videRippleRequirePath" type="text" value="@pkg/VideRipple" spellcheck="false" /></div>
               </div>
             </section>
           </form>
@@ -509,7 +518,7 @@
 
           <main>
             <section class="view active" data-view="code"><textarea id="code" spellcheck="false" placeholder="Select a Figma frame and click Export selection. Generated Luau appears here."></textarea></section>
-            <section class="view" data-view="story"><textarea id="story" spellcheck="false" placeholder="Enable UI Labs .story.luau in Framework settings before exporting."></textarea></section>
+            <section class="view" data-view="story"><textarea id="story" spellcheck="false" placeholder="Enable Generate .story.luau in Framework settings before exporting."></textarea></section>
             <section class="view" data-view="asphalt"><textarea id="asphalt" spellcheck="false" placeholder="Pick Assets provider = Asphalt to generate asphalt.toml here."></textarea></section>
             <section class="view" data-view="warnings"><div class="list" id="warnings"></div></section>
             <section class="view" data-view="assets"><div class="list" id="assets"></div></section>
@@ -538,7 +547,12 @@
                     <code>@enter:pop</code><span>pop on mount</span>
                     <code>@enter:fade</code><span>fade on mount</span>
                     <code>@animate</code><span>hover:grow + press:shrink</span>
+                    <code>@hover:lighten</code><span>brighten BG on hover</span>
+                    <code>@hover:darken</code><span>darken BG on hover</span>
+                    <code>@press:lighten</code><span>brighten BG on press</span>
+                    <code>@press:darken</code><span>darken BG on press</span>
                   </div>
+                  <p>Scale and tint effects combine — <code>Button @hover:grow @hover:lighten @press:shrink @press:darken</code> animates both at once.</p>
                 </div>
                 <div>
                   <h3>Tabs</h3>
@@ -561,6 +575,17 @@
                   </div>
                 </div>
                 <div>
+                  <h3>AnchorPoint override</h3>
+                  <p>Forces a Roblox <code>AnchorPoint</code> on the node. Wins over Figma constraints. Use this when the element is inside Auto Layout (where Figma hides the Constraints panel).</p>
+                  <div class="help-grid">
+                    <code>@anchor:center</code><span><code>(0.5, 0.5)</code> — scale animations grow from center</span>
+                    <code>@anchor:tl | tc | tr</code><span><code>(0,0)</code> / <code>(0.5,0)</code> / <code>(1,0)</code></span>
+                    <code>@anchor:l | r</code><span><code>(0,0.5)</code> / <code>(1,0.5)</code></span>
+                    <code>@anchor:bl | bc | br</code><span><code>(0,1)</code> / <code>(0.5,1)</code> / <code>(1,1)</code></span>
+                  </div>
+                  <p>By default the plugin auto-centers anchors of any node that gets a Ripple animation. Disable via <em>Center AnchorPoint on animated</em> in the Animations section.</p>
+                </div>
+                <div>
                   <h3>Scrolling</h3>
                   <div class="help-grid">
                     <code>@scroll:x | y | xy</code><span>force scroll direction</span>
@@ -572,7 +597,7 @@
                 </div>
                 <div>
                   <h3>Wally aliases</h3>
-                  <p>Defaults: <code>Vide</code>, <code>React</code>, <code>ReactRoblox</code>, <code>Ripple</code>, <code>VideRipple</code> under <code>ReplicatedStorage.Packages</code>. Override in the sidebar if your Rojo mapping differs.</p>
+                  <p>Defaults assume <code>.luaurc</code> aliases <code>pkg = Packages</code> and <code>shared = src/shared</code>, so requires render as <code>require("@pkg/Vide")</code>, <code>require("@shared/assets")</code>. Override per-package in the sidebar if your mapping differs — anything starting with <code>@</code>, <code>./</code> or <code>../</code> is auto-quoted, everything else (e.g. <code>game.ReplicatedStorage.Packages.Vide</code>) is emitted as a Luau expression.</p>
                 </div>
               </div>
             </section>
@@ -607,11 +632,12 @@
       const warningsList = $("#warnings"), assetsList = $("#assets");
       const status = $("#status"), message = $("#message");
       const defaults = {
-        vide: "game.ReplicatedStorage.Packages.Vide",
-        react: "game.ReplicatedStorage.Packages.React",
-        reactRoblox: "game.ReplicatedStorage.Packages.ReactRoblox",
-        ripple: "game.ReplicatedStorage.Packages.Ripple",
-        videRipple: "game.ReplicatedStorage.Packages.VideRipple",
+        vide: "@pkg/Vide",
+        react: "@pkg/React",
+        reactRoblox: "@pkg/ReactRoblox",
+        ripple: "@pkg/Ripple",
+        videRipple: "@pkg/VideRipple",
+        asphaltAssets: "@shared/assets",
       };
 
       restoreSettings();
@@ -620,6 +646,25 @@
       renderWarnings([]);
       renderAssets([]);
       updateDownloadButtons();
+
+      // Keeps `Story → module path` in sync with `Component name` as long as
+      // the user hasn't typed a custom value. When the story path still
+      // matches the previous auto-default we overwrite it; otherwise we
+      // assume the user customized it and leave their value alone.
+      const rootNameInput = form.elements["rootName"];
+      const storyPathInput = form.elements["storyRequirePath"];
+      let previousRootName = sanitizeFileName(rootNameInput.value) || "App";
+      if (!storyPathInput.value.trim()) {
+        storyPathInput.value = "@client/ui/" + previousRootName;
+      }
+      rootNameInput.addEventListener("input", () => {
+        const newName = sanitizeFileName(rootNameInput.value) || "App";
+        const previousDefault = "@client/ui/" + previousRootName;
+        if (storyPathInput.value.trim() === previousDefault || !storyPathInput.value.trim()) {
+          storyPathInput.value = "@client/ui/" + newName;
+        }
+        previousRootName = newName;
+      });
 
       $("#export").addEventListener("click", () => {
         setStatus("Exporting…");
@@ -750,7 +795,8 @@
           sizingMode: String(d.get("sizingMode") || "scale"),
           rootSizing: String(d.get("rootSizing") || "fill"),
           useFigmaConstraints: d.has("useFigmaConstraints"),
-          aspectRatioMode: String(d.get("aspectRatioMode") || "images"),
+          autoScaleToDesign: d.has("autoScaleToDesign"),
+          aspectRatioMode: String(d.get("aspectRatioMode") || "all"),
           includeSizeConstraints: d.has("includeSizeConstraints"),
           minSizeScale: readNumber(d.get("minSizeScale"), 0.5),
           maxSizeScale: readNumber(d.get("maxSizeScale"), 1.5),
@@ -765,8 +811,8 @@
           asphaltCreatorType: String(d.get("asphaltCreatorType") || "user"),
           asphaltCreatorId: readNumber(d.get("asphaltCreatorId"), 0),
           asphaltAssetsPath: String(d.get("asphaltAssetsPath") || "assets").trim() || "assets",
-          asphaltOutputPath: String(d.get("asphaltOutputPath") || "src/assets").trim() || "src/assets",
-          asphaltRequirePath: String(d.get("asphaltRequirePath") || "game.ReplicatedStorage.Assets").trim(),
+          asphaltOutputPath: String(d.get("asphaltOutputPath") || "src/shared/assets").trim() || "src/shared/assets",
+          asphaltRequirePath: String(d.get("asphaltRequirePath") || defaults.asphaltAssets).trim(),
           asphaltCodegenStyle: String(d.get("asphaltCodegenStyle") || "flat"),
           asphaltStripExtensions: d.has("asphaltStripExtensions"),
           asphaltContent: d.has("asphaltContent"),
@@ -774,9 +820,12 @@
           animationProvider: String(d.get("animationProvider") || "ripple"),
           animateButtons: d.has("animateButtons"),
           animateTaggedNodes: d.has("animateTaggedNodes"),
+          autoCenterAnchorForAnimated: d.has("autoCenterAnchorForAnimated"),
           hoverScale: readNumber(d.get("hoverScale"), 1.04),
           pressScale: readNumber(d.get("pressScale"), 0.96),
           enterScale: readNumber(d.get("enterScale"), 0.96),
+          hoverTintAmount: readNumber(d.get("hoverTintAmount"), 0.15),
+          pressTintAmount: readNumber(d.get("pressTintAmount"), 0.2),
           videRequirePath: String(d.get("videRequirePath") || defaults.vide).trim(),
           reactRequirePath: String(d.get("reactRequirePath") || defaults.react).trim(),
           reactRobloxRequirePath: String(d.get("reactRobloxRequirePath") || defaults.reactRoblox).trim(),
@@ -853,21 +902,36 @@
       }
 
       function migrateRequirePaths(settings) {
-        const legacy = {
-          videRequirePath: "game.ReplicatedStorage.Packages.vide",
-          rippleRequirePath: "game.ReplicatedStorage.Packages.ripple",
-          videRippleQuoted: 'game.ReplicatedStorage.Packages["vide-ripple"]',
-          rippleVideRequirePath: "game.ReplicatedStorage.Packages.RippleVide",
+        // Each entry: list of previously-shipped defaults. If the saved value
+        // matches one of them, replace with the current default. Custom user
+        // values are preserved.
+        const previousDefaults = {
+          videRequirePath: ["game.ReplicatedStorage.Packages.vide", "game.ReplicatedStorage.Packages.Vide"],
+          reactRequirePath: ["game.ReplicatedStorage.Packages.React"],
+          reactRobloxRequirePath: ["game.ReplicatedStorage.Packages.ReactRoblox"],
+          rippleRequirePath: ["game.ReplicatedStorage.Packages.ripple", "game.ReplicatedStorage.Packages.Ripple"],
+          videRippleRequirePath: [
+            'game.ReplicatedStorage.Packages["vide-ripple"]',
+            "game.ReplicatedStorage.Packages.RippleVide",
+            "game.ReplicatedStorage.Packages.VideRipple",
+          ],
+          asphaltRequirePath: ["game.ReplicatedStorage.Assets"],
+          asphaltOutputPath: ["src/assets"],
         };
-        if (!settings.videRequirePath || settings.videRequirePath === legacy.videRequirePath) {
-          settings.videRequirePath = defaults.vide;
-        }
-        if (settings.rippleRequirePath === legacy.rippleRequirePath) {
-          settings.rippleRequirePath = defaults.ripple;
-        }
-        if (settings.videRippleRequirePath === legacy.videRippleQuoted ||
-            settings.videRippleRequirePath === legacy.rippleVideRequirePath) {
-          settings.videRippleRequirePath = defaults.videRipple;
+        const currentDefaults = {
+          videRequirePath: defaults.vide,
+          reactRequirePath: defaults.react,
+          reactRobloxRequirePath: defaults.reactRoblox,
+          rippleRequirePath: defaults.ripple,
+          videRippleRequirePath: defaults.videRipple,
+          asphaltRequirePath: defaults.asphaltAssets,
+          asphaltOutputPath: "src/shared/assets",
+        };
+        for (const key of Object.keys(previousDefaults)) {
+          const saved = settings[key];
+          if (!saved || previousDefaults[key].indexOf(saved) >= 0) {
+            settings[key] = currentDefaults[key];
+          }
         }
       }
 

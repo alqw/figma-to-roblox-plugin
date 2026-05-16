@@ -20,7 +20,7 @@ In Figma:
 The npm commands above are only for building the Figma plugin. The generated Roblox modules are plain `.luau` files intended for a Rojo + Wally + Luau project.
 
 Choose `Framework -> Vide` or `Framework -> React Luau` in the plugin before exporting.
-The plugin also generates a UI Labs `.story.luau` preview file when `UI Labs story` is enabled.
+The plugin also generates a `.story.luau` preview file (Flipbook / Storyteller / Hoarcekat format) when `Generate .story.luau` is enabled.
 For images and vectors, choose `Assets -> Provider -> Asphalt` to export PNG files plus an `asphalt.toml` config.
 
 ## Roblox Package Assumptions
@@ -28,11 +28,11 @@ For images and vectors, choose `Assets -> Provider -> Asphalt` to export PNG fil
 By default, the generated Luau expects Wally package aliases under `ReplicatedStorage.Packages`:
 
 ```luau
-game.ReplicatedStorage.Packages.Vide
-game.ReplicatedStorage.Packages.React
-game.ReplicatedStorage.Packages.ReactRoblox
-game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages.VideRipple
+@pkg/Vide
+@pkg/React
+@pkg/ReactRoblox
+@pkg/Ripple
+@pkg/VideRipple
 ```
 
 If your Wally aliases or Rojo mapping are different, edit the require path fields in the plugin before exporting.
@@ -51,12 +51,14 @@ If your Wally aliases or Rojo mapping are different, edit the require path field
 - Solid strokes -> `UIStroke`
 - Corner radius -> `UICorner`
 - Auto layout -> `UIListLayout` + `UIPadding`
+- Auto layout `Hug contents` / `Fill container` -> `AutomaticSize.X / Y / XY`
 - Layer order -> `LayoutOrder` / `ZIndex`
 - Responsive scale mode -> `UDim2.fromScale(...)`
 - Aspect ratio preservation -> `UIAspectRatioConstraint`
+- Auto-scale to design resolution -> reactive `screenScale` source bound to root `AbsoluteSize`, applied to every pixel value
 - Optional min/max sizing -> `UISizeConstraint`
 - Optional responsive text -> `TextScaled` + `UITextSizeConstraint`
-- Optional animations -> `UIScale` driven by Ripple springs
+- Optional animations -> `UIScale` (scale) + reactive `BackgroundColor3` (tint) driven by Ripple springs
 - Interaction tags -> tab switching and show/hide/toggle UI states
 
 ## React Luau Export
@@ -64,8 +66,8 @@ If your Wally aliases or Rojo mapping are different, edit the require path field
 When `Framework -> React Luau` is selected, the generated module requires React Luau and ReactRoblox:
 
 ```luau
-local React = require(game.ReplicatedStorage.Packages.React)
-local ReactRoblox = require(game.ReplicatedStorage.Packages.ReactRoblox)
+local React = require("@pkg/React")
+local ReactRoblox = require("@pkg/ReactRoblox")
 ```
 
 It returns a table:
@@ -87,7 +89,7 @@ local root = GeneratedUi.mount(player.PlayerGui)
 Or compose it inside your own React tree:
 
 ```luau
-local React = require(game.ReplicatedStorage.Packages.React)
+local React = require("@pkg/React")
 local GeneratedUi = require(path.to.GeneratedUi)
 
 return React.createElement(GeneratedUi.Component)
@@ -95,28 +97,15 @@ return React.createElement(GeneratedUi.Component)
 
 If your packages live somewhere else, edit `React Luau require path` and `ReactRoblox require path` in the plugin.
 
-## UI Labs Story Export
+## Story Export
 
-With `UI Labs story` enabled, the plugin generates an extra file:
+With `Generate .story.luau` enabled, the plugin generates an extra file:
 
 ```txt
 App.story.luau
 ```
 
-Place it next to the generated UI module:
-
-```txt
-App.luau
-App.story.luau
-```
-
-The story requires the generated module with:
-
-```luau
-require(script.Parent.App)
-```
-
-If your files are arranged differently, edit `Story require path` in the plugin before exporting. The story uses `storyMode = true`, so previews render inside UI Labs even when the main UI module includes a `ScreenGui`.
+The story file is **self-contained** — it embeds a full copy of the generated UI plus a thin `return function(target) ... end` wrapper, so it works with [Flipbook](https://github.com/flipbook-labs/flipbook), [Storyteller](https://github.com/flipbook-labs/storyteller), or [Hoarcekat](https://github.com/Kampfkarren/hoarcekat) — the common Roblox storybook convention. Vide uses `vide.mount(component, target)` and returns its destroy function; React uses `ReactRoblox.createRoot(target):render(...)` and returns `root:unmount`. The story passes `storyMode = true` so the preview renders inside the storybook's preview frame even when the main module would wrap itself in a `ScreenGui`. No `require(script.Parent.App)` dependency — drop the file anywhere in the Rojo tree.
 
 ## Asphalt Asset Export
 
@@ -124,15 +113,15 @@ Set `Assets -> Provider -> Asphalt` before exporting. The plugin generates:
 
 - exported PNG files for image fills and vector/icon layers;
 - `asphalt.toml`;
-- generated UI code that does `local ASSETS = require(game.ReplicatedStorage.Assets)` by default;
+- generated UI code that does `local ASSETS = require("@shared/assets")` by default;
 - asset metadata in the `Assets` tab.
 
 Recommended default settings:
 
 ```txt
 PNG folder: assets
-Codegen output: src/assets
-Assets require path: game.ReplicatedStorage.Assets
+Codegen output: src/shared/assets
+Assets require path: @shared/assets (assumes a `shared = src/shared` alias in `.luaurc`)
 Codegen style: Flat
 Strip ext: on
 Content ids: on
@@ -161,19 +150,29 @@ Icon / Gem @animate
 
 Supported tags:
 
-- `@hover:grow`
-- `@hover:shrink`
-- `@press:grow`
-- `@press:shrink`
-- `@enter:pop`
-- `@enter:fade`
-- `@animate` means default hover grow + press shrink
+Scale (drives `UIScale`):
+
+- `@hover:grow` / `@hover:shrink`
+- `@press:grow` / `@press:shrink`
+- `@enter:pop` / `@enter:fade`
+- `@animate` — shorthand for `@hover:grow + @press:shrink`
+
+Color (drives `BackgroundColor3`):
+
+- `@hover:lighten` / `@hover:darken`
+- `@press:lighten` / `@press:darken`
+
+Aliases: `lighter`/`brighten` = `lighten`, `darker`/`dim` = `darken`. Strength is set by `Hover tint` / `Press tint` in the Animations panel (default 0.15 / 0.2 → 15 % / 20 % toward white or black).
+
+Scale and color effects combine on a single node — `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` spawns four independent Ripple springs that run simultaneously.
+
+`AnchorPoint` for the animated node defaults to `(0.5, 0.5)` so the scale grows from the center (toggle `Center AnchorPoint on animated` in the plugin to opt out). For non-default anchors, force one with `@anchor:center`, `@anchor:tl`, `@anchor:tr`, `@anchor:bl`, `@anchor:br`, `@anchor:t`, `@anchor:b`, `@anchor:l`, `@anchor:r` — this wins over both auto-center and Figma constraints, useful when the layer is inside Auto Layout (where Figma hides the Constraints panel).
 
 The generated code expects Ripple and the Vide Ripple adapter modules by default:
 
 ```luau
-game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages.VideRipple
+@pkg/Ripple
+@pkg/VideRipple
 ```
 
 Change those require paths in the plugin if your Roblox project stores packages somewhere else.

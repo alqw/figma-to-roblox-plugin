@@ -34,11 +34,17 @@ export type ConstraintValue = {
 };
 
 export type AnimationEffect = "grow" | "shrink" | "pop" | "fade" | "none";
+export type TintEffect = "lighten" | "darken";
 
+// Each trigger (hover/press/enter) can independently set a scale effect AND a
+// tint effect, so users can combine them (e.g. `@hover:grow @hover:lighten`).
 export type AnimationSpec = {
   hover?: AnimationEffect;
+  hoverTint?: TintEffect;
   press?: AnimationEffect;
+  pressTint?: TintEffect;
   enter?: AnimationEffect;
+  enterTint?: TintEffect;
 };
 
 export type TabInteraction = {
@@ -75,6 +81,8 @@ export type TextValue = {
   horizontalAlign: "left" | "center" | "right";
   verticalAlign: "top" | "center" | "bottom";
 };
+
+export type LayoutSizing = "fixed" | "hug" | "fill";
 
 export type LayoutValue = {
   direction: LayoutDirection;
@@ -144,6 +152,12 @@ export type UiNode = {
   cornerRadius?: number;
   clipsContent?: boolean;
   constraints?: ConstraintValue;
+  anchorOverride?: { x: number; y: number };
+  // Auto-layout sizing modes from Figma. `hug` → wrap content, `fill` → expand
+  // to parent slot, `fixed` → use the bound size. Mapped to Roblox
+  // `AutomaticSize` in generators.
+  sizingHorizontal?: LayoutSizing;
+  sizingVertical?: LayoutSizing;
   animation?: AnimationSpec;
   interactions: UiInteraction[];
   scroll?: ScrollValue;
@@ -195,9 +209,13 @@ export type ExportSettings = {
   animationProvider: "none" | "ripple";
   animateButtons: boolean;
   animateTaggedNodes: boolean;
+  autoCenterAnchorForAnimated: boolean;
+  autoScaleToDesign: boolean;
   hoverScale: number;
   pressScale: number;
   enterScale: number;
+  hoverTintAmount: number;
+  pressTintAmount: number;
   videRequirePath: string;
   reactRequirePath: string;
   reactRobloxRequirePath: string;

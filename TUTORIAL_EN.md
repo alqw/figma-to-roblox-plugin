@@ -108,15 +108,15 @@ Framework: Vide / React Luau
 Choose `Vide` if your UI project already uses Vide and you want output like:
 
 ```luau
-local vide = require(game.ReplicatedStorage.Packages.Vide)
+local vide = require("@pkg/Vide")
 local create = vide.create
 ```
 
 Choose `React Luau` if your project uses React Luau / ReactRoblox. The plugin will generate:
 
 ```luau
-local React = require(game.ReplicatedStorage.Packages.React)
-local ReactRoblox = require(game.ReplicatedStorage.Packages.ReactRoblox)
+local React = require("@pkg/React")
+local ReactRoblox = require("@pkg/ReactRoblox")
 local e = React.createElement
 ```
 
@@ -139,7 +139,7 @@ local root = GeneratedUi.mount(player.PlayerGui)
 Or compose it inside your own React tree:
 
 ```luau
-local React = require(game.ReplicatedStorage.Packages.React)
+local React = require("@pkg/React")
 local GeneratedUi = require(path.to.GeneratedUi)
 
 return React.createElement(GeneratedUi.Component)
@@ -153,12 +153,12 @@ React Luau require path
 ReactRoblox require path
 ```
 
-## 5. UI Labs Story Preview
+## 5. Story preview (Flipbook / Storyteller / Hoarcekat)
 
 In the `Framework` section enable:
 
 ```txt
-UI Labs story: on
+Generate .story.luau (Flipbook): on
 ```
 
 After exporting, the plugin creates a second file:
@@ -167,36 +167,35 @@ After exporting, the plugin creates a second file:
 App.story.luau
 ```
 
-Place it next to the generated UI module:
+The story file is **self-contained**: it embeds a full copy of the generated UI plus a thin `return function(target) ... end` wrapper. No `require(script.Parent.App)` — drop it anywhere in your Rojo tree and your storybook plugin will still find it.
 
-```txt
-App.luau
-App.story.luau
-```
+The `function(target) -> cleanup` shape is the common Roblox storybook convention (Flipbook, Storyteller, Hoarcekat). All of those plugins scan ModuleScripts whose name contains `.story`.
 
-By default the story file does:
+For **Vide**:
 
 ```luau
-local GeneratedUi = require(script.Parent.App)
+return function(target: Instance)
+    return vide.mount(function()
+        return App({ storyMode = true })
+    end, target)
+end
 ```
 
-If your folder structure is different, change:
+`vide.mount` opens a reactive scope, parents the UI to `target`, and returns a destroy function. The storybook calls it on unmount and Vide cleans up all effects / spring subscriptions.
 
-```txt
-Story require path
+For **React Luau**:
+
+```luau
+return function(target: Instance)
+    local root = ReactRoblox.createRoot(target)
+    root:render(React.createElement(App, { storyMode = true }))
+    return function()
+        root:unmount()
+    end
+end
 ```
 
-Examples:
-
-```txt
-script.Parent.MainMenu
-script.Parent.Parent.Components.Inventory
-game.ReplicatedStorage.UI.Generated.Shop
-```
-
-UI Labs searches for ModuleScripts with `.story` in their name. After adding the file to Roblox Studio, open UI Labs, find the story in the explorer, and launch the preview.
-
-The story uses `storyMode = true`, so preview works even when the main generated module includes a `ScreenGui`. Inside UI Labs, the component is wrapped in a `Frame` sized as `UDim2.fromScale(1, 1)`.
+The story passes `storyMode = true` so App returns its inner frame (without the surrounding `ScreenGui`) and the storybook renders it directly inside its own preview frame.
 
 ## 6. Layer Naming Rules
 
@@ -240,16 +239,31 @@ Recommended settings:
 Sizing: Percent scale
 Root frame: Fill parent
 Use Figma anchors: on
+Auto-scale to design resolution: on
 ```
 
 Meaning:
 
 - `Percent scale` generates `UDim2.fromScale(...)`.
 - `Pixel offset` generates `UDim2.fromOffset(...)`.
-- `Fill parent` makes the root frame `UDim2.fromScale(1, 1)`.
+- `Fill parent` makes the root frame `UDim2.fromScale(1, 1)` and centers its `AnchorPoint` at `(0.5, 0.5)` so any `UIAspectRatioConstraint` letterboxing is symmetric.
 - `Use Figma anchors` attempts to preserve Figma constraints as Roblox `AnchorPoint`.
+- `Auto-scale to design resolution` is the key flag for responsive UI. It attaches an action to the root frame that watches `AbsoluteSize` and feeds a `screenScale` source. All pixel values (`UIStroke.Thickness`, `UICorner.CornerRadius`, `UIListLayout.Padding`, `UIPadding.Padding*`, `UITextSizeConstraint.MinTextSize/MaxTextSize`) are emitted as reactive `function() return X * screenScale() end` (Vide) or `screenScale:map(...)` (React). On the design viewport (e.g. 1920×1080) scale = 1; on 1280×720 scale ≈ 0.667; on 4K scale = 2.0. UI scales proportionally without double-scaling against `UDim2.fromScale`.
 
-For most game UI, start with `Percent scale`.
+For most game UI start with `Percent scale` + `Auto-scale to design resolution`.
+
+### Auto Layout: Hug contents → AutomaticSize
+
+The plugin reads Figma's per-frame **`layoutSizingHorizontal` / `layoutSizingVertical`** properties (`Hug contents`, `Fill container`, `Fixed`). When an axis is `Hug`, the matching `Enum.AutomaticSize` is emitted:
+
+| Figma Resizing | Roblox emit |
+| --- | --- |
+| W: Hug + H: Hug | `AutomaticSize = Enum.AutomaticSize.XY` |
+| H: Hug | `AutomaticSize = Enum.AutomaticSize.Y` |
+| W: Hug | `AutomaticSize = Enum.AutomaticSize.X` |
+| Fixed / Fill | no `AutomaticSize` |
+
+With `AutomaticSize.Y` the container's height = sum of children + `UIPadding.PaddingTop/Bottom` + `UIListLayout.Padding × (n − 1)`. No overflow and no empty slack — paddings inside Auto Layout are read and reapplied exactly like in Figma.
 
 ## 8. Constraints
 
@@ -262,13 +276,15 @@ The `Constraints & text` section can generate:
 Recommended starting point:
 
 ```txt
-Aspect ratio: Images only
+Aspect ratio: All nodes
 UISizeConstraint: off
 ```
 
-`Images only` is good for icons, avatars, and item images so they do not stretch. `All nodes` can be useful for cards and square buttons, but it can make layout too rigid.
+`All nodes` is the default. On the root frame this preserves the design aspect ratio on any device (ultrawide / mobile letterboxes symmetrically instead of stretching). On children it keeps card/button proportions from the design.
 
-Enable `UISizeConstraint` if your UI becomes too small or too large on different screens.
+If you have dynamic lists where content changes at runtime, switch to `Images only` — `All nodes` can fight auto-resizing layouts.
+
+Enable `UISizeConstraint` if your UI becomes too small or too large on different screens — it's a pixel floor/ceiling on size.
 
 ## 9. Text
 
@@ -328,28 +344,78 @@ In the `Animations` section choose:
 Provider: Ripple
 Animate buttons: on
 Use @hover tags: on
+Center AnchorPoint on animated: on
+Hover tint: 0.15
+Press tint: 0.2
 ```
+
+The `Center AnchorPoint on animated` option sets `AnchorPoint = (0.5, 0.5)` on every animated node, so `UIScale` grows from the center instead of from the top-left corner.
+
+`Hover tint` / `Press tint` set the strength of color shifts (0.15 = 15 % toward white/black). Applied to `@hover:lighten/darken` and `@press:lighten/darken`.
 
 Buttons are animated automatically. For manual control, add tags to Figma layer names:
 
 ```txt
 Button / Play @hover:grow @press:shrink
+Button / Shop @animate @press:darken
+Button / Settings @hover:grow @hover:lighten @press:shrink @press:darken
 Panel @enter:pop
 Title @enter:fade
 Icon / Gem @animate
 ```
 
-Supported tags:
+Effects come in **two independent channels** that can combine on a single node:
 
-- `@hover:grow`
-- `@hover:shrink`
-- `@press:grow`
-- `@press:shrink`
-- `@enter:pop`
-- `@enter:fade`
-- `@animate`
+**Scale effects (via UIScale):**
 
-`@animate` means default hover grow + press shrink.
+| Tag | Effect |
+| --- | --- |
+| `@hover:grow` | scale up on hover |
+| `@hover:shrink` | scale down on hover |
+| `@press:grow` | scale up on press |
+| `@press:shrink` | scale down on press |
+| `@enter:pop` | pop in on mount |
+| `@enter:fade` | fade in on mount |
+| `@animate` | shorthand for `@hover:grow + @press:shrink` |
+
+**Color effects (BackgroundColor3):**
+
+| Tag | Effect |
+| --- | --- |
+| `@hover:lighten` | brighten on hover (toward white) |
+| `@hover:darken` | darken on hover |
+| `@press:lighten` | brighten on press |
+| `@press:darken` | darken on press |
+
+Aliases: `lighter`, `brighten` = `lighten`; `darker`, `dim` = `darken`.
+
+Combinations run side-by-side on the same frame. For example `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` spawns four parallel Ripple springs: scale-spring and tint-spring with separate hover/press goals each. For color-only feedback (no scale), use just the tint tags: `Button / Quiet @press:darken`.
+
+### Forcing AnchorPoint
+
+When a layer lives inside **Auto Layout**, Figma hides the Constraints panel, so the plugin cannot read your intended anchor. Use the `@anchor:<position>` tag directly in the layer name:
+
+```txt
+Button / Play @hover:grow @press:shrink @anchor:center
+Panel @anchor:center
+Card @anchor:tl
+```
+
+Nine positions are supported:
+
+| Tag | AnchorPoint |
+| --- | --- |
+| `@anchor:center` / `@anchor:c` | `(0.5, 0.5)` |
+| `@anchor:tl` | `(0, 0)` |
+| `@anchor:t` / `@anchor:tc` | `(0.5, 0)` |
+| `@anchor:tr` | `(1, 0)` |
+| `@anchor:l` | `(0, 0.5)` |
+| `@anchor:r` | `(1, 0.5)` |
+| `@anchor:bl` | `(0, 1)` |
+| `@anchor:b` / `@anchor:bc` | `(0.5, 1)` |
+| `@anchor:br` | `(1, 1)` |
+
+This tag **overrides** both Figma constraints and the auto-center default for animated nodes. Use it when you need a non-standard anchor (e.g. a panel that opens from a corner).
 
 For Vide, the plugin generates `UIScale` and a Ripple spring through Vide bindings:
 
@@ -372,11 +438,11 @@ For React Luau, the plugin generates `React.useBinding`, `React.useEffect`, `Rea
 Generated code expects Wally aliases here by default:
 
 ```luau
-game.ReplicatedStorage.Packages.Vide
-game.ReplicatedStorage.Packages.React
-game.ReplicatedStorage.Packages.ReactRoblox
-game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages.VideRipple
+@pkg/Vide
+@pkg/React
+@pkg/ReactRoblox
+@pkg/Ripple
+@pkg/VideRipple
 ```
 
 If your project uses another structure, change these fields in the plugin:
@@ -617,8 +683,8 @@ If `Assets -> Provider` is `Asphalt`, check that:
 Check that these packages exist:
 
 ```luau
-game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages.VideRipple
+@pkg/Ripple
+@pkg/VideRipple
 ```
 
 If they are stored somewhere else, update the require paths in the plugin.
@@ -626,12 +692,12 @@ If they are stored somewhere else, update the require paths in the plugin.
 For React Luau export, check:
 
 ```luau
-game.ReplicatedStorage.Packages.React
-game.ReplicatedStorage.Packages.ReactRoblox
-game.ReplicatedStorage.Packages.Ripple
+@pkg/React
+@pkg/ReactRoblox
+@pkg/Ripple
 ```
 
-### UI Labs Story Does Not Appear
+### Story does not appear in storybook
 
 Make sure the ModuleScript has `.story` in its name:
 
@@ -645,7 +711,7 @@ If you use Rojo or file-based project structure, the file is usually named:
 App.story.luau
 ```
 
-Also check that `Story require path` points to the generated UI module, not to the story file itself.
+The story file is self-contained — it does not require a sibling UI module. If the preview is still empty, make sure `Generate .story.luau (Flipbook)` is on and that the story file landed inside the tree your storybook scans (Flipbook / Storyteller / Hoarcekat).
 
 ### UI Stretches Too Much
 
@@ -682,8 +748,8 @@ Assets:
   Creator: User or Group
   Creator id: your Roblox user/group id
   PNG folder: assets
-  Codegen output: src/assets
-  Assets require path: game.ReplicatedStorage.Assets
+  Codegen output: src/shared/assets
+  Assets require path: @shared/assets
   Codegen style: Flat
   Strip ext: on
   Content ids: on
@@ -718,10 +784,10 @@ project-root/
 The generated UI module will use:
 
 ```luau
-local ASSETS = require(game.ReplicatedStorage.Assets)
+local ASSETS = require("@shared/assets")
 ```
 
-If your Rojo/project structure maps `src/assets` somewhere else, change `Assets require path` before exporting.
+If your Rojo/project structure maps `src/shared/assets` somewhere else, change `Assets require path` before exporting.
 
 Run:
 

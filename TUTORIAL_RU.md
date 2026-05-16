@@ -108,15 +108,15 @@ Framework: Vide / React Luau
 Выбирай `Vide`, если твой UI-проект уже использует Vide и ты хочешь получить компонент в стиле:
 
 ```luau
-local vide = require(game.ReplicatedStorage.Packages.Vide)
+local vide = require("@pkg/Vide")
 local create = vide.create
 ```
 
 Выбирай `React Luau`, если проект использует React Luau / ReactRoblox. Тогда плагин сгенерирует:
 
 ```luau
-local React = require(game.ReplicatedStorage.Packages.React)
-local ReactRoblox = require(game.ReplicatedStorage.Packages.ReactRoblox)
+local React = require("@pkg/React")
+local ReactRoblox = require("@pkg/ReactRoblox")
 local e = React.createElement
 ```
 
@@ -139,7 +139,7 @@ local root = GeneratedUi.mount(player.PlayerGui)
 Или использовать компонент внутри своего React дерева:
 
 ```luau
-local React = require(game.ReplicatedStorage.Packages.React)
+local React = require("@pkg/React")
 local GeneratedUi = require(path.to.GeneratedUi)
 
 return React.createElement(GeneratedUi.Component)
@@ -153,12 +153,12 @@ React Luau require path
 ReactRoblox require path
 ```
 
-## 5. UI Labs Story preview
+## 5. Story preview (Flipbook / Storyteller / Hoarcekat)
 
 В секции `Framework` включи:
 
 ```txt
-UI Labs story: on
+Generate .story.luau (Flipbook): on
 ```
 
 После экспорта плагин создаст второй файл:
@@ -167,36 +167,35 @@ UI Labs story: on
 App.story.luau
 ```
 
-Положи его рядом с основным UI-модулем:
+Story-файл **самодостаточный**: внутри него уже лежит полная копия сгенерированного UI плюс тонкая обёртка `return function(target) ... end`. Никакого `require(script.Parent.App)` — клади его в любое место в Rojo-дереве, плагин-сторибук всё равно найдёт.
 
-```txt
-App.luau
-App.story.luau
-```
+Формат `function(target) -> cleanup` совместим с Flipbook, Storyteller и Hoarcekat (общая конвенция Roblox-сторибуков). Сами эти плагины сканируют ModuleScripts с `.story` в имени.
 
-По умолчанию story-файл делает:
+Для **Vide** генерируется:
 
 ```luau
-local GeneratedUi = require(script.Parent.App)
+return function(target: Instance)
+    return vide.mount(function()
+        return App({ storyMode = true })
+    end, target)
+end
 ```
 
-Если у тебя другая структура папок, поменяй поле:
+`vide.mount` создаёт реактивный scope, парентит UI к `target` и возвращает destroy-функцию. Сторибук вызывает её при unmount, и Vide корректно убирает все эффекты/spring-подписки.
 
-```txt
-Story require path
+Для **React Luau**:
+
+```luau
+return function(target: Instance)
+    local root = ReactRoblox.createRoot(target)
+    root:render(React.createElement(App, { storyMode = true }))
+    return function()
+        root:unmount()
+    end
+end
 ```
 
-Примеры:
-
-```txt
-script.Parent.MainMenu
-script.Parent.Parent.Components.Inventory
-game.ReplicatedStorage.UI.Generated.Shop
-```
-
-UI Labs ищет ModuleScript с `.story` в имени. После добавления файла в Roblox Studio открой UI Labs, найди story в списке и запусти preview.
-
-Story использует `storyMode = true`, поэтому preview работает даже если основной экспорт включает `ScreenGui`. Внутри UI Labs компонент будет обернут во Frame размером `UDim2.fromScale(1, 1)`.
+Story использует `storyMode = true` чтобы App вернул внутренний Frame (без обёртки в `ScreenGui`), и сторибук рендерит его прямо в свой preview-frame.
 
 ## 6. Правила названий слоев
 
@@ -240,16 +239,31 @@ ScrollingFrame / ShopList
 Sizing: Percent scale
 Root frame: Fill parent
 Use Figma anchors: on
+Auto-scale to design resolution: on
 ```
 
 Что это значит:
 
 - `Percent scale` генерирует `UDim2.fromScale(...)`.
 - `Pixel offset` генерирует `UDim2.fromOffset(...)`.
-- `Fill parent` делает root frame размером `UDim2.fromScale(1, 1)`.
+- `Fill parent` делает root frame размером `UDim2.fromScale(1, 1)`, плюс центрирует якорь по `(0.5, 0.5)` — чтобы леттербокс от `UIAspectRatioConstraint` был симметричным.
 - `Use Figma anchors` пытается сохранить Figma constraints как Roblox `AnchorPoint`.
+- `Auto-scale to design resolution` — самое важное для адаптива. Подключает к корневому фрейму action, который слушает `AbsoluteSize` и обновляет источник `screenScale`. Все пиксельные значения (`UIStroke.Thickness`, `UICorner.CornerRadius`, `UIListLayout.Padding`, `UIPadding.Padding*`, `UITextSizeConstraint.MinTextSize/MaxTextSize`) эмитятся как реактивные функции `function() return X * screenScale() end` (Vide) или `screenScale:map(...)` (React). На дизайн-вьюпорте (например 1920×1080) `screenScale = 1`, на 1280×720 — `0.667`, на 4K — `2.0`. UI пропорционально подстраивается без двойного скейла с `UDim2.fromScale`.
 
-Для большинства игровых UI лучше начинать с `Percent scale`.
+Для большинства игровых UI лучше начинать с `Percent scale` + `Auto-scale to design resolution`.
+
+### Auto Layout: Hug contents → AutomaticSize
+
+Плагин читает из Figma свойства **`layoutSizingHorizontal` / `layoutSizingVertical`** для каждого фрейма (значения `Hug contents`, `Fill container`, `Fixed`). Если ось стоит `Hug`, эмитится соответствующий `Enum.AutomaticSize`:
+
+| Figma Resizing | Roblox emit |
+| --- | --- |
+| W: Hug + H: Hug | `AutomaticSize = Enum.AutomaticSize.XY` |
+| H: Hug | `AutomaticSize = Enum.AutomaticSize.Y` |
+| W: Hug | `AutomaticSize = Enum.AutomaticSize.X` |
+| Fixed / Fill | без `AutomaticSize` |
+
+С `AutomaticSize.Y` высота контейнера = сумма размеров детей + `UIPadding.PaddingTop/Bottom` + `UIListLayout.Padding × (n − 1)`. Не будет ни оверфлоу, ни пустого пространства — отступы внутри Auto Layout считываются и применяются точно как в Figma.
 
 ## 8. Constraints
 
@@ -262,13 +276,15 @@ Use Figma anchors: on
 Рекомендуемые настройки:
 
 ```txt
-Aspect ratio: Images only
+Aspect ratio: All nodes
 UISizeConstraint: off
 ```
 
-`Images only` хорошо подходит для иконок, аватаров и предметов, чтобы они не растягивались. `All nodes` может быть полезно для карточек и квадратных кнопок, но иногда делает layout слишком жестким.
+`All nodes` — дефолт. На корневом фрейме это сохранит 16:9 (или другое из дизайна) на любом экране, на ультравайде/мобиле появится симметричный летtербокс вместо растягивания. На детях держит пропорции карточек/кнопок из дизайна.
 
-`UISizeConstraint` включай, если UI слишком сильно сжимается или растягивается на разных экранах.
+Если используешь динамические списки с UIListLayout где контент меняется в рантайме, переключи на `Images only` — `All nodes` может конфликтовать с авто-ресайзом по контенту.
+
+`UISizeConstraint` включай, если UI слишком сильно сжимается или растягивается на разных экранах — это пиксельный пол/потолок размеров.
 
 ## 9. Text
 
@@ -328,28 +344,78 @@ ButtonList
 Provider: Ripple
 Animate buttons: on
 Use @hover tags: on
+Center AnchorPoint on animated: on
+Hover tint: 0.15
+Press tint: 0.2
 ```
+
+Опция `Center AnchorPoint on animated` ставит `AnchorPoint = (0.5, 0.5)` на любую ноду с анимацией, чтобы `UIScale` рос из центра, а не из угла. Без неё кнопка при hover расширялась бы вправо-вниз.
+
+`Hover tint` / `Press tint` — сила цветового эффекта (0.15 = 15 % сдвига к белому/чёрному). Применяется к `@hover:lighten/darken` и `@press:lighten/darken`.
 
 Кнопки будут анимироваться автоматически. Для ручного контроля добавляй теги в названия слоев:
 
 ```txt
 Button / Play @hover:grow @press:shrink
+Button / Shop @animate @press:darken
+Button / Settings @hover:grow @hover:lighten @press:shrink @press:darken
 Panel @enter:pop
 Title @enter:fade
 Icon / Gem @animate
 ```
 
-Поддерживаемые теги:
+Эффекты делятся на **два независимых канала**, которые можно комбинировать на одной ноде:
 
-- `@hover:grow`
-- `@hover:shrink`
-- `@press:grow`
-- `@press:shrink`
-- `@enter:pop`
-- `@enter:fade`
-- `@animate`
+**Scale-эффекты (изменение размера через UIScale):**
 
-`@animate` означает стандартную анимацию: hover grow + press shrink.
+| Тег | Что делает |
+| --- | --- |
+| `@hover:grow` | увеличить при наведении |
+| `@hover:shrink` | уменьшить при наведении |
+| `@press:grow` | увеличить при нажатии |
+| `@press:shrink` | уменьшить при нажатии |
+| `@enter:pop` | «выпрыгивает» при появлении |
+| `@enter:fade` | плавно появляется |
+| `@animate` | шорткат для `@hover:grow + @press:shrink` |
+
+**Color-эффекты (изменение BackgroundColor3):**
+
+| Тег | Что делает |
+| --- | --- |
+| `@hover:lighten` | посветлеть при наведении (сдвиг к белому) |
+| `@hover:darken` | потемнеть при наведении |
+| `@press:lighten` | посветлеть при нажатии |
+| `@press:darken` | потемнеть при нажатии |
+
+Алиасы: `lighter`, `brighten` = `lighten`; `darker`, `dim` = `darken`.
+
+Сочетания работают одновременно на одном фрейме. Например `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` запустит четыре независимых Ripple-spring'и: scale-spring и tint-spring, каждая со своими hover и press целями. Если хочешь только цвет без скейла — пиши только tint-теги: `Button / Quiet @press:darken`.
+
+### Принудительный AnchorPoint
+
+Если слой лежит внутри **Auto Layout**, Figma прячет секцию `Constraints`, и плагин не сможет прочитать твоё желаемое выравнивание. Используй тег `@anchor:<позиция>` прямо в имени слоя:
+
+```txt
+Button / Play @hover:grow @press:shrink @anchor:center
+Panel @anchor:center
+Card @anchor:tl
+```
+
+Поддерживаются 9 позиций:
+
+| Тег | AnchorPoint |
+| --- | --- |
+| `@anchor:center` / `@anchor:c` | `(0.5, 0.5)` |
+| `@anchor:tl` | `(0, 0)` |
+| `@anchor:t` / `@anchor:tc` | `(0.5, 0)` |
+| `@anchor:tr` | `(1, 0)` |
+| `@anchor:l` | `(0, 0.5)` |
+| `@anchor:r` | `(1, 0.5)` |
+| `@anchor:bl` | `(0, 1)` |
+| `@anchor:b` / `@anchor:bc` | `(0.5, 1)` |
+| `@anchor:br` | `(1, 1)` |
+
+Этот тег **перебивает** и Figma constraints, и авто-центр для анимированных. Используй если нужен нестандартный якорь (например анимация раскрытия из угла).
 
 Для Vide плагин генерирует `UIScale` и Ripple spring через Vide bindings:
 
@@ -372,11 +438,11 @@ create "UIScale" {
 Сгенерированный код по умолчанию ожидает Wally-алиасы здесь:
 
 ```luau
-game.ReplicatedStorage.Packages.Vide
-game.ReplicatedStorage.Packages.React
-game.ReplicatedStorage.Packages.ReactRoblox
-game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages.VideRipple
+@pkg/Vide
+@pkg/React
+@pkg/ReactRoblox
+@pkg/Ripple
+@pkg/VideRipple
 ```
 
 Если у тебя другая структура, поменяй поля в плагине:
@@ -610,8 +676,8 @@ Button / Play
 Проверь, что в Roblox есть пакеты:
 
 ```luau
-game.ReplicatedStorage.Packages.Ripple
-game.ReplicatedStorage.Packages.VideRipple
+@pkg/Ripple
+@pkg/VideRipple
 ```
 
 Если они лежат в другом месте, поменяй require paths в плагине.
@@ -619,12 +685,12 @@ game.ReplicatedStorage.Packages.VideRipple
 Для React Luau экспорта проверь:
 
 ```luau
-game.ReplicatedStorage.Packages.React
-game.ReplicatedStorage.Packages.ReactRoblox
-game.ReplicatedStorage.Packages.Ripple
+@pkg/React
+@pkg/ReactRoblox
+@pkg/Ripple
 ```
 
-### UI Labs story не видна
+### Story не видна в сторибуке
 
 Проверь, что ModuleScript называется с `.story` в имени:
 
@@ -638,7 +704,7 @@ App.story
 App.story.luau
 ```
 
-Проверь также, что `Story require path` указывает на основной UI-модуль, а не на сам story-файл.
+Story-файл самодостаточный — он не требует основного UI-модуля рядом. Если preview всё равно пустой, проверь что в настройках включено `Generate .story.luau (Flipbook)` и что story-файл попал в дерево, которое сканирует твой сторибук (Flipbook/Storyteller/Hoarcekat).
 
 ### UI слишком растягивается
 
@@ -675,8 +741,8 @@ Assets:
   Creator: User или Group
   Creator id: твой Roblox user/group id
   PNG folder: assets
-  Codegen output: src/assets
-  Assets require path: game.ReplicatedStorage.Assets
+  Codegen output: src/shared/assets
+  Assets require path: @shared/assets
   Codegen style: Flat
   Strip ext: on
   Content ids: on
@@ -708,13 +774,13 @@ project-root/
       App.story.luau
 ```
 
-`init.luau` в `src/assets` создает сам Asphalt после синка. Сгенерированный UI будет ожидать:
+`init.luau` в `src/shared/assets` создает сам Asphalt после синка. Сгенерированный UI будет ожидать:
 
 ```luau
-local ASSETS = require(game.ReplicatedStorage.Assets)
+local ASSETS = require("@shared/assets")
 ```
 
-Если твой Rojo/project mapping кладет `src/assets` в другое место, поменяй `Assets require path` в плагине перед экспортом.
+Если твой Rojo/project mapping кладет `src/shared/assets` в другое место, поменяй `Assets require path` в плагине перед экспортом.
 
 Сначала запусти локальную проверку:
 

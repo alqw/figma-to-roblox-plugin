@@ -1,4 +1,5 @@
 import type { ExportSettings, UiDocument } from "../types";
+import { requireExpression } from "./requireExpression";
 
 export type AsphaltArtifacts = {
   asphaltToml: string;
@@ -10,8 +11,8 @@ const DEFAULTS = {
   creatorType: "user" as const,
   creatorId: 0,
   assetsPath: "assets",
-  outputPath: "src/assets",
-  requirePath: "game.ReplicatedStorage.Assets",
+  outputPath: "src/shared/assets",
+  requirePath: "@shared/assets",
   codegenStyle: "flat" as const,
   stripExtensions: true,
   content: true,
@@ -97,7 +98,7 @@ function renderReadme(
     "",
     `- Creator type: \`${values.creatorType}\``,
     `- Creator id: \`${values.creatorId}\`${values.creatorId === 0 ? " (replace this before upload)" : ""}`,
-    `- Generated UI expects: \`local ASSETS = require(${values.requirePath})\``,
+    `- Generated UI expects: \`local ASSETS = ${requireExpression(values.requirePath)}\``,
     "",
     "## Commands",
     "",
