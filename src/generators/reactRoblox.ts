@@ -740,27 +740,33 @@ function axisScaleUDim(value: number, axisSize: number, scaled: boolean): string
   return `UDim.new(${round(value / axisSize, 5)}, 0)`;
 }
 
-// UICorner.CornerRadius Scale = multiplier on min(parent.AbsoluteSize.X,
-// parent.AbsoluteSize.Y) / 2.
-function cornerScaleUDim(value: number, width: number, height: number, scaled: boolean): string {
+// UICorner.CornerRadius is emitted as a plain design-pixel UDim
+// (`UDim.new(0, 20)`). The runtime `useAutoScale` hook's pixel-walker rescales
+// every UICorner descendant by `target.AbsoluteSize.X / designWidth` so corners
+// stay proportional across all viewports.
+function cornerScaleUDim(value: number): string {
   if (value === 0) return "UDim.new(0, 0)";
-  if (!scaled) return `UDim.new(0, ${round(value)})`;
-  const halfShorter = Math.min(width, height) / 2;
-  if (halfShorter <= 0) return `UDim.new(0, ${round(value)})`;
-  return `UDim.new(${round(value / halfShorter, 5)}, 0)`;
+  return `UDim.new(0, ${round(value)})`;
 }
 
 function autoScaleEnabledFor(context: RenderContext, settings: NormalizedSettings): boolean {
-  return Boolean(settings.autoScaleToDesign && !context.isStoryMode);
+  // Story mode used to be excluded because of an earlier UIScale-wrapper
+  // approach. That wrapper is gone; current mechanisms (Scale UDim, useAutoScale
+  // hook keyed on root's AbsoluteSize, stroke walker) work in both contexts.
+  void context;
+  return Boolean(settings.autoScaleToDesign);
 }
 
 function renderAutoScaleHelpers(): string[] {
   return [
     "-- Watches a GuiObject's AbsoluteSize via a ref and returns a binding with",
     "-- the uniform scale needed to fit the design (width × height) inside it.",
+    "-- Also walks descendants to rescale UIStroke.Thickness whenever the",
+    "-- viewport changes (strokes added later are picked up automatically).",
     "local function useAutoScale(designWidth, designHeight)",
     "    local scale, setScale = React.useBinding(1)",
     "    local ref = React.useRef(nil)",
+    "",
     "    React.useEffect(function()",
     "        local instance = ref.current",
     "        if not instance or not instance:IsA(\"GuiObject\") then return end",
@@ -773,6 +779,54 @@ function renderAutoScaleHelpers(): string[] {
     "        local conn = instance:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(update)",
     "        return function() conn:Disconnect() end",
     "    end, {})",
+    "",
+    "    React.useEffect(function()",
+    "        local target = ref.current",
+    "        if not target or not target:IsA(\"GuiObject\") then return end",
+    "",
+    "        local strokes = {}   -- UIStroke -> original Thickness",
+    "        local corners = {}   -- UICorner -> original CornerRadius (UDim)",
+    "        local function register(child)",
+    "            if child:IsA(\"UIStroke\") and not strokes[child] then",
+    "                strokes[child] = child.Thickness",
+    "            elseif child:IsA(\"UICorner\") and not corners[child] then",
+    "                corners[child] = child.CornerRadius",
+    "            end",
+    "        end",
+    "        local function applyScale()",
+    "            local size = target.AbsoluteSize",
+    "            if size.X <= 0 then return end",
+    "            local factor = size.X / designWidth",
+    "            for stroke, original in pairs(strokes) do",
+    "                if stroke.Parent then",
+    "                    stroke.Thickness = original * factor",
+    "                else",
+    "                    strokes[stroke] = nil",
+    "                end",
+    "            end",
+    "            for corner, original in pairs(corners) do",
+    "                if corner.Parent then",
+    "                    corner.CornerRadius = UDim.new(original.Scale, original.Offset * factor)",
+    "                else",
+    "                    corners[corner] = nil",
+    "                end",
+    "            end",
+    "        end",
+    "        for _, descendant in pairs(target:GetDescendants()) do",
+    "            register(descendant)",
+    "        end",
+    "        local addedConn = target.DescendantAdded:Connect(function(d)",
+    "            register(d)",
+    "            applyScale()",
+    "        end)",
+    "        local sizeConn = target:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(applyScale)",
+    "        applyScale()",
+    "        return function()",
+    "            addedConn:Disconnect()",
+    "            sizeConn:Disconnect()",
+    "        end",
+    "    end, {})",
+    "",
     "    return scale, ref",
     "end",
   ];
@@ -1004,16 +1058,18 @@ function renderReactChildren(
 
   if (node.cornerRadius && node.cornerRadius > 0) {
     lines.push(indent(level, "GeneratedCorner = e(\"UICorner\", {"));
-    lines.push(indent(level + 1, `CornerRadius = ${cornerScaleUDim(node.cornerRadius, node.width, node.height, scaled)},`));
+    lines.push(indent(level + 1, `CornerRadius = ${cornerScaleUDim(node.cornerRadius)},`));
     lines.push(indent(level, "}),"));
   }
 
   const stroke = node.strokes[0];
   if (stroke && node.strokeWeight && node.strokeWeight > 0) {
+    // Plain design pixels — useAutoScale's stroke effect rescales every
+    // UIStroke descendant of the root on mount and on viewport changes.
     lines.push(indent(level, "GeneratedStroke = e(\"UIStroke\", {"));
     lines.push(indent(level + 1, `Color = ${color3(stroke.color)},`));
     lines.push(indent(level + 1, `Transparency = ${transparency(stroke.color.a)},`));
-    lines.push(indent(level + 1, `Thickness = ${pixelNumber(node.strokeWeight, scaled)},`));
+    lines.push(indent(level + 1, `Thickness = ${round(node.strokeWeight)},`));
     lines.push(indent(level, "}),"));
   }
 
@@ -1096,7 +1152,9 @@ function renderProps(
   lines.push(indent(level, `Name = ${luaString(node.name)},`));
   if (customRefs.has(node.id)) {
     lines.push(indent(level, `ref = ${customRefs.get(node.id)},`));
-  } else if (context.isRoot && !context.isStoryMode && settings.autoScaleToDesign && context.parentWidth > 0 && context.parentHeight > 0) {
+  } else if (context.isRoot && settings.autoScaleToDesign && context.parentWidth > 0 && context.parentHeight > 0) {
+    // Same ref both in real-mode and storyMode — useAutoScale keys off the
+    // root's AbsoluteSize, which is correct in both contexts.
     lines.push(indent(level, "ref = screenScaleRef,"));
   }
   lines.push(indent(level, `Size = ${renderSize(node, context, settings)},`));

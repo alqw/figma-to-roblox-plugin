@@ -543,19 +543,24 @@ function axisScaleUDim(value: number, axisSize: number, scaled: boolean): string
   return `UDim.new(${round(value / axisSize, 5)}, 0)`;
 }
 
-// UICorner.CornerRadius Scale = multiplier on min(parent.AbsoluteSize.X,
-// parent.AbsoluteSize.Y) / 2. We compute the Scale that yields the design
-// pixel radius at design parent size.
-function cornerScaleUDim(value: number, width: number, height: number, scaled: boolean): string {
+// UICorner.CornerRadius is emitted as a plain design-pixel UDim
+// (`UDim.new(0, 20)`). The runtime `attachPixelAutoScale` walker on the root
+// rescales every UICorner descendant by `target.AbsoluteSize.X / designWidth`,
+// so corners stay proportional across all viewports without per-element Scale
+// math (which depends on the GuiObject's own smaller axis and gave visually
+// inconsistent results).
+function cornerScaleUDim(value: number): string {
   if (value === 0) return "UDim.new(0, 0)";
-  if (!scaled) return `UDim.new(0, ${round(value)})`;
-  const halfShorter = Math.min(width, height) / 2;
-  if (halfShorter <= 0) return `UDim.new(0, ${round(value)})`;
-  return `UDim.new(${round(value / halfShorter, 5)}, 0)`;
+  return `UDim.new(0, ${round(value)})`;
 }
 
 function autoScaleEnabledFor(context: RenderContext, settings: NormalizedSettings): boolean {
-  return Boolean(settings.autoScaleToDesign && !context.isStoryMode);
+  // Story mode used to be excluded because of an earlier UIScale-wrapper
+  // approach that double-scaled with `UDim2.fromScale`. That wrapper is gone;
+  // the current Scale-UDim / stroke-walker / screenScale-source mechanisms all
+  // key off the root's own AbsoluteSize, so storybook previews stay accurate.
+  void context;
+  return Boolean(settings.autoScaleToDesign);
 }
 
 function renderAutoScaleHelpers(): string[] {
@@ -573,6 +578,63 @@ function renderAutoScaleHelpers(): string[] {
     "        update()",
     "        local conn = instance:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(update)",
     "        cleanup(function() conn:Disconnect() end)",
+    "    end)",
+    "end",
+    "",
+    "-- Walks the root's descendants on mount, remembers each UIStroke and",
+    "-- UICorner's design pixel value, and rescales them whenever the root's",
+    "-- AbsoluteSize changes. Children added later via DescendantAdded are",
+    "-- picked up automatically. Uses target.AbsoluteSize so it works both",
+    "-- under a ScreenGui (size ≈ viewport) and inside a storybook preview",
+    "-- pane (size = preview frame).",
+    "local function attachPixelAutoScale(designWidth)",
+    "    return action(function(target)",
+    "        if not target:IsA(\"GuiObject\") then return end",
+    "",
+    "        local strokes = {}   -- UIStroke -> original Thickness",
+    "        local corners = {}   -- UICorner -> original CornerRadius (UDim)",
+    "        local function register(child)",
+    "            if child:IsA(\"UIStroke\") and not strokes[child] then",
+    "                strokes[child] = child.Thickness",
+    "            elseif child:IsA(\"UICorner\") and not corners[child] then",
+    "                corners[child] = child.CornerRadius",
+    "            end",
+    "        end",
+    "        local function applyScale()",
+    "            local size = target.AbsoluteSize",
+    "            if size.X <= 0 then return end",
+    "            local factor = size.X / designWidth",
+    "            for stroke, original in pairs(strokes) do",
+    "                if stroke.Parent then",
+    "                    stroke.Thickness = original * factor",
+    "                else",
+    "                    strokes[stroke] = nil",
+    "                end",
+    "            end",
+    "            for corner, original in pairs(corners) do",
+    "                if corner.Parent then",
+    "                    -- Preserve any Scale component, scale the Offset.",
+    "                    corner.CornerRadius = UDim.new(original.Scale, original.Offset * factor)",
+    "                else",
+    "                    corners[corner] = nil",
+    "                end",
+    "            end",
+    "        end",
+    "",
+    "        for _, descendant in pairs(target:GetDescendants()) do",
+    "            register(descendant)",
+    "        end",
+    "        local addedConn = target.DescendantAdded:Connect(function(d)",
+    "            register(d)",
+    "            applyScale()",
+    "        end)",
+    "        local sizeConn = target:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(applyScale)",
+    "        applyScale()",
+    "",
+    "        cleanup(function()",
+    "            addedConn:Disconnect()",
+    "            sizeConn:Disconnect()",
+    "        end)",
     "    end)",
     "end",
   ];
@@ -1312,14 +1374,15 @@ function renderModifiers(
 ): string[] {
   const lines: string[] = [];
 
-  if (context.isRoot && !context.isStoryMode && settings.autoScaleToDesign && context.parentWidth > 0 && context.parentHeight > 0) {
-    // Subscribes screenScale to this root frame's AbsoluteSize. Used by pixel-
-    // based properties (UIStroke.Thickness, UICorner.CornerRadius, padding
-    // offsets) further down so they shrink proportionally on small viewports.
-    // We do NOT add a UIScale wrapper here — that would double-scale together
-    // with UDim2.fromScale sizes.
+  if (context.isRoot && settings.autoScaleToDesign && context.parentWidth > 0 && context.parentHeight > 0) {
+    // Both actions key off the root's own AbsoluteSize, so they work
+    // identically under a ScreenGui (root.AbsSize ≈ viewport) and inside a
+    // storybook preview pane (root.AbsSize = target frame size). No `isStoryMode`
+    // gate needed — the storybook plugin updates AbsoluteSize when its preview
+    // resizes, and the scalers re-fire.
     lines.push("");
     lines.push(indent(level, `attachAutoScale(${round(context.parentWidth)}, ${round(context.parentHeight)}, screenScale),`));
+    lines.push(indent(level, `attachPixelAutoScale(${round(context.parentWidth)}),`));
   }
 
   if (animationPlan?.hasScale) {
@@ -1336,17 +1399,19 @@ function renderModifiers(
   if (node.cornerRadius && node.cornerRadius > 0) {
     lines.push("");
     lines.push(indent(level, `create "UICorner" {`));
-    lines.push(indent(level + 1, `CornerRadius = ${cornerScaleUDim(node.cornerRadius, node.width, node.height, scaled)},`));
+    lines.push(indent(level + 1, `CornerRadius = ${cornerScaleUDim(node.cornerRadius)},`));
     lines.push(indent(level, "},"));
   }
 
   const stroke = node.strokes[0];
   if (stroke && node.strokeWeight && node.strokeWeight > 0) {
+    // Plain design pixels — attachStrokeAutoScale rescales every UIStroke
+    // descendant of the root on mount and on viewport changes.
     lines.push("");
     lines.push(indent(level, `create "UIStroke" {`));
     lines.push(indent(level + 1, `Color = ${color3(stroke.color)},`));
     lines.push(indent(level + 1, `Transparency = ${transparency(stroke.color.a)},`));
-    lines.push(indent(level + 1, `Thickness = ${pixelNumber(node.strokeWeight, scaled)},`));
+    lines.push(indent(level + 1, `Thickness = ${round(node.strokeWeight)},`));
     lines.push(indent(level, "},"));
   }
 

@@ -248,7 +248,13 @@ Auto-scale to design resolution: on
 - `Pixel offset` генерирует `UDim2.fromOffset(...)`.
 - `Fill parent` делает root frame размером `UDim2.fromScale(1, 1)`, плюс центрирует якорь по `(0.5, 0.5)` — чтобы леттербокс от `UIAspectRatioConstraint` был симметричным.
 - `Use Figma anchors` пытается сохранить Figma constraints как Roblox `AnchorPoint`.
-- `Auto-scale to design resolution` — самое важное для адаптива. Подключает к корневому фрейму action, который слушает `AbsoluteSize` и обновляет источник `screenScale`. Все пиксельные значения (`UIStroke.Thickness`, `UICorner.CornerRadius`, `UIListLayout.Padding`, `UIPadding.Padding*`, `UITextSizeConstraint.MinTextSize/MaxTextSize`) эмитятся как реактивные функции `function() return X * screenScale() end` (Vide) или `screenScale:map(...)` (React). На дизайн-вьюпорте (например 1920×1080) `screenScale = 1`, на 1280×720 — `0.667`, на 4K — `2.0`. UI пропорционально подстраивается без двойного скейла с `UDim2.fromScale`.
+- `Auto-scale to design resolution` — самое важное для адаптива. На корневом фрейме навешиваются два action'а:
+  - `attachAutoScale(designWidth, designHeight, screenScale)` слушает `AbsoluteSize` и обновляет источник `screenScale`. Используется реактивно для `UITextSizeConstraint.MinTextSize/MaxTextSize` (`function() return X * screenScale() end` / `screenScale:map(...)`).
+  - `attachPixelAutoScale(designWidth)` обходит всех потомков, запоминает дизайн-`Thickness` каждого `UIStroke` и дизайн-`CornerRadius` каждого `UICorner`. На любое изменение `AbsoluteSize` корневого фрейма пересчитывает по формуле `original × (root.AbsoluteSize.X / designWidth)`. Новые stroke/corner (добавленные позже через DescendantAdded) подхватываются автоматически. Работает **и под ScreenGui** (где root.AbsSize ≈ viewport с учётом `UIAspectRatioConstraint`), **и в storybook preview** (где root.AbsSize = размер preview-фрейма) — strokes и corners реактивно подстраиваются под текущий контейнер в обоих случаях.
+- `UICorner.CornerRadius` и `UIStroke.Thickness` эмитятся как **дизайн-пиксели** (`UDim.new(0, 20)`, `Thickness = 20`). Runtime-walker сверху сам приводит их к правильному размеру под текущий контейнер.
+- `UIListLayout.Padding`, `UIPadding.Padding*` — эмитятся как **Scale UDim** (`UDim.new(0.04, 0)` и т.д.), Roblox сам считает `Scale × parent.AbsoluteSize.<axis>` без всякой реактивности.
+- `UICorner.CornerRadius` — **фиксированный пиксель** из дизайна (`UDim.new(0, 20)`), как в Figma.
+- На дизайн-вьюпорте (например 1920×1080) `screenScale = 1`, на 1280×720 — `0.667`, на 4K — `2.0`. UI пропорционально подстраивается без двойного скейла с `UDim2.fromScale`.
 
 Для большинства игровых UI лучше начинать с `Percent scale` + `Auto-scale to design resolution`.
 

@@ -248,7 +248,13 @@ Meaning:
 - `Pixel offset` generates `UDim2.fromOffset(...)`.
 - `Fill parent` makes the root frame `UDim2.fromScale(1, 1)` and centers its `AnchorPoint` at `(0.5, 0.5)` so any `UIAspectRatioConstraint` letterboxing is symmetric.
 - `Use Figma anchors` attempts to preserve Figma constraints as Roblox `AnchorPoint`.
-- `Auto-scale to design resolution` is the key flag for responsive UI. It attaches an action to the root frame that watches `AbsoluteSize` and feeds a `screenScale` source. All pixel values (`UIStroke.Thickness`, `UICorner.CornerRadius`, `UIListLayout.Padding`, `UIPadding.Padding*`, `UITextSizeConstraint.MinTextSize/MaxTextSize`) are emitted as reactive `function() return X * screenScale() end` (Vide) or `screenScale:map(...)` (React). On the design viewport (e.g. 1920×1080) scale = 1; on 1280×720 scale ≈ 0.667; on 4K scale = 2.0. UI scales proportionally without double-scaling against `UDim2.fromScale`.
+- `Auto-scale to design resolution` is the key flag for responsive UI. Two actions are attached to the root frame:
+  - `attachAutoScale(designWidth, designHeight, screenScale)` watches `AbsoluteSize` and feeds a `screenScale` source. Used reactively for `UITextSizeConstraint.MinTextSize/MaxTextSize` (`function() return X * screenScale() end` / `screenScale:map(...)`).
+  - `attachPixelAutoScale(designWidth)` walks the descendants, remembers each `UIStroke`'s design `Thickness` and each `UICorner`'s design `CornerRadius`, and rescales them as `original × (root.AbsoluteSize.X / designWidth)` whenever the root frame's `AbsoluteSize` changes. Strokes and corners added later (via `DescendantAdded`) are picked up automatically. Works both **under a ScreenGui** (root.AbsSize ≈ viewport with `UIAspectRatioConstraint` letterboxing) and **inside a storybook preview pane** (root.AbsSize = preview frame).
+- `UICorner.CornerRadius` and `UIStroke.Thickness` are emitted as **design pixels** (`UDim.new(0, 20)`, `Thickness = 20`); the runtime walker rescales them to the actual container.
+- `UIListLayout.Padding`, `UIPadding.Padding*` are emitted as **Scale UDim** (`UDim.new(0.04, 0)` and so on) — Roblox evaluates `Scale × parent.AbsoluteSize.<axis>` natively, no reactivity needed.
+- `UICorner.CornerRadius` is **fixed pixels** from the design (`UDim.new(0, 20)`) — exactly as in Figma.
+- On the design viewport (e.g. 1920×1080) scale = 1; on 1280×720 scale ≈ 0.667; on 4K scale = 2.0. UI scales proportionally without double-scaling against `UDim2.fromScale`.
 
 For most game UI start with `Percent scale` + `Auto-scale to design resolution`.
 
