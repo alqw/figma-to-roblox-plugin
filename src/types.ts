@@ -80,6 +80,10 @@ export type TextValue = {
   color?: Rgba;
   horizontalAlign: "left" | "center" | "right";
   verticalAlign: "top" | "center" | "bottom";
+  // Figma's TextNode.textAutoResize. Controls which axes hug the rendered
+  // text. Used by generators to decide AutomaticSize.Y (paragraphs that
+  // wrap) vs fixed dimensions (single-line labels with explicit size).
+  textAutoResize?: "none" | "height" | "width-and-height" | "truncate";
 };
 
 export type LayoutSizing = "fixed" | "hug" | "fill";

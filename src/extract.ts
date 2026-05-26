@@ -653,7 +653,14 @@ function inferAssetReason(node: SceneNode, kind: UiNodeKind): AssetRef["reason"]
 }
 
 function registerAsset(node: SceneNode, context: ExtractContext, reason: AssetRef["reason"]): string {
-  const key = uniqueAssetKey(node.name, context.assets);
+  const key = slugify(node.name) || "asset";
+  // Same name → same asset. Two Figma nodes with identical names (e.g. duplicated
+  // check icons named "icon", or two "Rectangle 388") share one AssetRef and one
+  // PNG export. Each Roblox-side ImageLabel still references ASSETS[key] — they
+  // just point at the same texture instead of getting `_2`, `_3` suffixes.
+  if (context.assets.some((asset) => asset.key === key)) {
+    return key;
+  }
   context.assets.push({
     key,
     nodeId: node.id,
@@ -666,18 +673,7 @@ function registerAsset(node: SceneNode, context: ExtractContext, reason: AssetRe
   return key;
 }
 
-function uniqueAssetKey(name: string, assets: AssetRef[]): string {
-  const base = slugify(name) || "asset";
-  let key = base;
-  let suffix = 2;
-  while (assets.some((asset) => asset.key === key)) {
-    key = `${base}_${suffix}`;
-    suffix += 1;
-  }
-  return key;
-}
-
-function cleanNodeName(name: string): string {
+export function cleanNodeName(name: string): string {
   const cleaned = name
     .replace(/\s*@(?:animate:)?(?:hover|press|enter):[a-z-]+/gi, "")
     .replace(/\s*@animate\b/gi, "")
@@ -805,7 +801,21 @@ function readText(node: TextNode, fills: SolidPaintValue[]): TextValue {
     color: fills[0]?.color,
     horizontalAlign: mapHorizontalTextAlign(node.textAlignHorizontal),
     verticalAlign: mapVerticalTextAlign(node.textAlignVertical),
+    textAutoResize: mapTextAutoResize(node.textAutoResize),
   };
+}
+
+function mapTextAutoResize(value: TextNode["textAutoResize"]): TextValue["textAutoResize"] {
+  switch (value) {
+    case "WIDTH_AND_HEIGHT":
+      return "width-and-height";
+    case "HEIGHT":
+      return "height";
+    case "TRUNCATE":
+      return "truncate";
+    default:
+      return "none";
+  }
 }
 
 function readLineHeight(node: TextNode): number | undefined {
@@ -858,9 +868,18 @@ function readGradientRotation(paint: GradientPaint): number {
     return 0;
   }
 
-  const x = transform[0][0];
-  const y = transform[1][0];
-  return round((Math.atan2(y, x) * 180) / Math.PI);
+  // Figma's `gradientTransform` is the *inverse* of the gradient-to-layer
+  // mapping — it converts a point in layer-normalized space to the gradient's
+  // local space (where the gradient runs from (0, 0.5) to (1, 0.5)).
+  // For a pure rotation by θ, the inverse is rotation by -θ, encoded as:
+  //   [[ cos θ   sin θ ],
+  //    [-sin θ   cos θ ]]
+  // So the layer-space gradient angle reads off the second column:
+  // atan2(M[0][1], M[0][0]) = atan2(sin θ, cos θ) = θ.
+  // The earlier formula atan2(M[1][0], M[0][0]) returned -θ — vertical
+  // top-to-bottom became -90° instead of 90°, flipping every gradient.
+  const angle = Math.atan2(transform[0][1], transform[0][0]);
+  return round((angle * 180) / Math.PI);
 }
 
 function normalizeSelectionPositions(nodes: UiNode[]): void {

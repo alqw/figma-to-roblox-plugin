@@ -92,6 +92,10 @@ type CustomScrollbarPlan = {
   tracks: CustomScrollbarTrackPlan[];
 };
 
+// Stand-in fill for gradient-only nodes — passed through renderBackgroundColor
+// so tint animations get a chance to wrap it in their reactive map.
+const WHITE_COLOR: Rgba = { r: 1, g: 1, b: 1, a: 1 };
+
 const DEFAULT_SETTINGS: NormalizedSettings = {
   target: "react-roblox",
   includeScreenGui: true,
@@ -110,7 +114,7 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   includeGradients: true,
   includeLayout: true,
   includePadding: true,
-  assetProvider: "asphalt",
+  assetProvider: "placeholder",
   exportAssetFiles: true,
   asphaltCreatorType: "user",
   asphaltCreatorId: 0,
@@ -313,7 +317,7 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
     maxSizeScale: clampNumber(settings.maxSizeScale, 0.05, 20, DEFAULT_SETTINGS.maxSizeScale),
     minTextSize: Math.max(1, Math.round(settings.minTextSize || DEFAULT_SETTINGS.minTextSize)),
     maxTextScale: clampNumber(settings.maxTextScale, 0.1, 5, DEFAULT_SETTINGS.maxTextScale),
-    assetProvider: settings.assetProvider === "placeholder" ? "placeholder" : DEFAULT_SETTINGS.assetProvider,
+    assetProvider: settings.assetProvider === "asphalt" ? "asphalt" : DEFAULT_SETTINGS.assetProvider,
     exportAssetFiles: settings.exportAssetFiles !== false,
     asphaltCreatorType: settings.asphaltCreatorType === "group" ? "group" : DEFAULT_SETTINGS.asphaltCreatorType,
     asphaltCreatorId: Math.max(0, Math.round(Number(settings.asphaltCreatorId) || DEFAULT_SETTINGS.asphaltCreatorId)),
@@ -1159,7 +1163,11 @@ function renderProps(
   }
   lines.push(indent(level, `Size = ${renderSize(node, context, settings)},`));
 
-  const automaticSize = hugAutomaticSize(node);
+  // Text nodes get a separate sizing path. Using hugAutomaticSize for them
+  // would emit AutomaticSize.X for HUG text, shrinking the label to the
+  // text's Roblox-font width — usually narrower than the design width.
+  // textAutomaticSize keeps the Figma width on X and only auto-fits height.
+  const automaticSize = node.kind === "text" ? textAutomaticSize(node) : hugAutomaticSize(node);
   if (automaticSize) {
     lines.push(indent(level, `AutomaticSize = ${automaticSize},`));
   }
@@ -1206,7 +1214,11 @@ function renderWrapperFrameProps(
   lines.push(indent(level, `Name = ${luaString(node.name)},`));
   lines.push(indent(level, `Size = ${renderSize(node, context, settings)},`));
 
-  const automaticSize = hugAutomaticSize(node);
+  // Text nodes get a separate sizing path. Using hugAutomaticSize for them
+  // would emit AutomaticSize.X for HUG text, shrinking the label to the
+  // text's Roblox-font width — usually narrower than the design width.
+  // textAutomaticSize keeps the Figma width on X and only auto-fits height.
+  const automaticSize = node.kind === "text" ? textAutomaticSize(node) : hugAutomaticSize(node);
   if (automaticSize) {
     lines.push(indent(level, `AutomaticSize = ${automaticSize},`));
   }
@@ -1270,7 +1282,12 @@ function renderVisualProps(
     lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(fill.color, animationPlan)},`));
     lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(backgroundTransparency, animationPlan)},`));
   } else if (hasGradient) {
-    lines.push(indent(level, "BackgroundColor3 = Color3.fromRGB(255, 255, 255),"));
+    // No solid fill, only a UIGradient. The gradient's Color stops are
+    // multiplied by BackgroundColor3 at render time, so keeping it white shows
+    // the true colors — and a tint spring can darken/lighten the whole
+    // gradient by lerping the multiplier away from white. Route the white
+    // through renderBackgroundColor so the tint reactivity gets injected.
+    lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(WHITE_COLOR, animationPlan)},`));
     lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(0, animationPlan)},`));
   } else {
     lines.push(indent(level, "BackgroundTransparency = 1,"));
@@ -1287,7 +1304,8 @@ function renderClassProps(
   animationPlan: AnimationPlan | undefined,
 ): string[] {
   if (node.kind === "text") {
-    return renderTextProps(node.text, level, settings, animationPlan);
+    const hasGradient = settings.includeGradients && node.gradients.length > 0;
+    return renderTextProps(node.text, level, settings, animationPlan, hasGradient);
   }
 
   if (node.kind === "button") {
@@ -1325,6 +1343,7 @@ function renderTextProps(
   level: number,
   settings: NormalizedSettings,
   animationPlan: AnimationPlan | undefined,
+  hasGradient: boolean,
 ): string[] {
   if (!text) {
     return [];
@@ -1335,7 +1354,7 @@ function renderTextProps(
     indent(level, "RichText = false,"),
     indent(level, "TextWrapped = true,"),
     indent(level, settings.textScaling ? "TextScaled = true," : `TextSize = ${text.fontSize},`),
-    indent(level, `Font = ${fontEnum(text.fontFamily)},`),
+    indent(level, `Font = ${fontEnum(text.fontFamily, text.fontStyle)},`),
     indent(level, `TextXAlignment = ${textHorizontalEnum(text.horizontalAlign)},`),
     indent(level, `TextYAlignment = ${textVerticalEnum(text.verticalAlign)},`),
   ];
@@ -1343,6 +1362,13 @@ function renderTextProps(
   if (text.color) {
     lines.push(indent(level, `TextColor3 = ${color3(text.color)},`));
     lines.push(indent(level, `TextTransparency = ${renderTransparency(transparency(text.color.a), animationPlan)},`));
+  } else if (hasGradient) {
+    // Roblox UIGradient on a TextLabel multiplies the gradient stops by
+    // TextColor3. Default TextColor3 is black (0,0,0), which would multiply
+    // the whole gradient to black. Force white so the gradient renders its
+    // true colors. (Figma text with only a gradient fill has no solid color,
+    // so text.color is undefined here.)
+    lines.push(indent(level, "TextColor3 = Color3.fromRGB(255, 255, 255),"));
   }
 
   if (text.lineHeight) {
@@ -1467,6 +1493,23 @@ function renderVisibilityExpression(node: UiNode, plans: InteractionPlans): stri
 //
 // (Distinct from `automaticSizeEnum(axis)` further down which handles scroll
 // axes for ScrollingFrame.)
+// For text nodes: always preserve the Figma-defined width. Roblox shrinks
+// HUG text via AutomaticSize.X to the Roblox-font-rendered width, which is
+// often noticeably narrower than the designer's intent (especially for long
+// paragraphs that *visually* span a card in Figma even when their bounding
+// box is technically HUG). Only emit AutomaticSize.Y, and only when the user
+// asked for auto height in Figma (textAutoResize HEIGHT or WIDTH_AND_HEIGHT,
+// or layoutSizingVertical=HUG inside auto-layout).
+function textAutomaticSize(node: UiNode): string | undefined {
+  if (node.kind !== "text" || !node.text) return undefined;
+  const autoResize = node.text.textAutoResize;
+  const yHugged =
+    node.sizingVertical === "hug" ||
+    autoResize === "height" ||
+    autoResize === "width-and-height";
+  return yHugged ? "Enum.AutomaticSize.Y" : undefined;
+}
+
 function hugAutomaticSize(node: UiNode): string | undefined {
   const hugX = node.sizingHorizontal === "hug" && node.children.every((child) => child.sizingHorizontal === "fixed");
   const hugY = node.sizingVertical === "hug" && node.children.every((child) => child.sizingVertical === "fixed");
@@ -1730,22 +1773,50 @@ function verticalAlignment(align: LayoutAlign): string {
   }
 }
 
-function fontEnum(fontFamily: string | undefined): string {
-  const normalized = (fontFamily || "").toLowerCase();
+function fontEnum(fontFamily: string | undefined, fontStyle: string | undefined): string {
+  const family = (fontFamily || "").toLowerCase();
+  const weight = detectFontWeight(fontStyle);
 
-  if (normalized.includes("mono")) {
+  if (family.includes("mono")) {
     return "Enum.Font.Code";
   }
 
-  if (normalized.includes("source")) {
-    return "Enum.Font.SourceSans";
+  if (family.includes("source")) {
+    if (weight === "black" || weight === "bold") return "Enum.Font.SourceSansBold";
+    if (weight === "semibold" || weight === "medium") return "Enum.Font.SourceSansSemibold";
+    if (weight === "light") return "Enum.Font.SourceSansLight";
+    return /italic|oblique/i.test(fontStyle || "") ? "Enum.Font.SourceSansItalic" : "Enum.Font.SourceSans";
   }
 
-  if (normalized.includes("arial")) {
-    return "Enum.Font.Arial";
+  if (family.includes("arial")) {
+    return weight === "regular" || weight === "light" ? "Enum.Font.Arial" : "Enum.Font.ArialBold";
   }
 
-  return "Enum.Font.Gotham";
+  switch (weight) {
+    case "black":
+      return "Enum.Font.GothamBlack";
+    case "bold":
+      return "Enum.Font.GothamBold";
+    case "semibold":
+      return "Enum.Font.GothamSemibold";
+    case "medium":
+      return "Enum.Font.GothamMedium";
+    default:
+      return "Enum.Font.Gotham";
+  }
+}
+
+// Figma's `fontStyle` is the human-readable weight name ("Black", "Bold",
+// "Semibold", "Bold Italic", …). Map it to the nearest Roblox weight bucket.
+// Order matters — "Semibold" contains "bold" and must be matched first.
+function detectFontWeight(fontStyle: string | undefined): "black" | "bold" | "semibold" | "medium" | "light" | "regular" {
+  const style = (fontStyle || "").toLowerCase();
+  if (/black|heavy|extra[\s-]?bold|ultra[\s-]?bold/.test(style)) return "black";
+  if (/semi[\s-]?bold|demi[\s-]?bold/.test(style)) return "semibold";
+  if (/bold/.test(style)) return "bold";
+  if (/medium/.test(style)) return "medium";
+  if (/light|thin/.test(style)) return "light";
+  return "regular";
 }
 
 function textHorizontalEnum(align: TextValue["horizontalAlign"]): string {

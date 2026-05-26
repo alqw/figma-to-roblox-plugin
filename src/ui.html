@@ -429,8 +429,8 @@
               <p class="section-title">Assets</p>
               <div class="field">
                 <select id="assetProvider" name="assetProvider">
-                  <option value="asphalt" selected>Asphalt (PNG → rbxassetid)</option>
-                  <option value="placeholder">Manual ids</option>
+                  <option value="placeholder" selected>Manual ids</option>
+                  <option value="asphalt">Asphalt (PNG → rbxassetid)</option>
                 </select>
               </div>
               <div data-show-when="assetProvider=asphalt" class="section" style="border:0; padding:0; gap:6px;">
@@ -654,6 +654,11 @@
       const rootNameInput = form.elements["rootName"];
       const storyPathInput = form.elements["storyRequirePath"];
       let previousRootName = sanitizeFileName(rootNameInput.value) || "App";
+      // Tracks the most recent value rootName was auto-filled with from the
+      // Figma selection. If the user types something custom (so the field
+      // diverges from this), we stop auto-overwriting on subsequent selection
+      // changes. Same idea as the storyPath previousDefault check above.
+      let lastAutoFilledRootName = "";
       if (!storyPathInput.value.trim()) {
         storyPathInput.value = "@client/ui/" + previousRootName;
       }
@@ -732,6 +737,20 @@
       window.onmessage = (event) => {
         const m = event.data.pluginMessage;
         if (!m) return;
+        if (m.type === "selection-name") {
+          const name = String(m.name || "").trim();
+          if (name) {
+            const sanitized = sanitizeFileName(name) || name;
+            const current = rootNameInput.value.trim();
+            const isPristine = !current || current === "App" || current === lastAutoFilledRootName;
+            if (isPristine && current !== sanitized) {
+              rootNameInput.value = sanitized;
+              rootNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+              lastAutoFilledRootName = sanitized;
+            }
+          }
+          return;
+        }
         if (m.type === "export-error") { setStatus("Error"); setMessage(m.message, true); return; }
         if (m.type !== "export-result") return;
 
@@ -806,7 +825,7 @@
           includeGradients: d.has("includeGradients"),
           includeLayout: d.has("includeLayout"),
           includePadding: d.has("includePadding"),
-          assetProvider: String(d.get("assetProvider") || "asphalt"),
+          assetProvider: String(d.get("assetProvider") || "placeholder"),
           exportAssetFiles: d.has("exportAssetFiles"),
           asphaltCreatorType: String(d.get("asphaltCreatorType") || "user"),
           asphaltCreatorId: readNumber(d.get("asphaltCreatorId"), 0),

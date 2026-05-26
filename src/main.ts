@@ -1,4 +1,4 @@
-import { extractSelection } from "./extract";
+import { cleanNodeName, extractSelection } from "./extract";
 import { generateAsphaltFiles, normalizeFolderPath } from "./generators/asphalt";
 import { generateReactRoblox } from "./generators/reactRoblox";
 import { generateUiLabsStory } from "./generators/uiLabsStory";
@@ -21,6 +21,15 @@ figma.showUI(__html__, {
   height: 720,
   themeColors: true,
 });
+
+postSelectionName();
+figma.on("selectionchange", postSelectionName);
+
+function postSelectionName(): void {
+  const first = figma.currentPage.selection[0];
+  const name = first ? cleanNodeName(first.name) : "";
+  figma.ui.postMessage({ type: "selection-name", name });
+}
 
 figma.ui.onmessage = async (message: PluginMessage) => {
   if (message.type === "close") {
