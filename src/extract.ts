@@ -666,7 +666,7 @@ function registerAsset(node: SceneNode, context: ExtractContext, reason: AssetRe
     nodeId: node.id,
     nodeName: node.name,
     fileName: `${key}.png`,
-    asphaltPath: `assets/${key}.png`,
+    asphaltPath: `assets/images/${key}.png`,
     reason,
   });
   context.warnings.push(warn(node, `Image asset "${key}" needs a Roblox asset id after PNG upload.`));

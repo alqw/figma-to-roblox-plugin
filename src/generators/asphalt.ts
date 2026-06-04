@@ -10,12 +10,12 @@ export type AsphaltArtifacts = {
 const DEFAULTS = {
   creatorType: "user" as const,
   creatorId: 0,
-  assetsPath: "assets",
+  assetsPath: "assets/images",
   outputPath: "src/shared/assets",
-  requirePath: "@shared/assets",
+  requirePath: "@shared/assets/images",
   codegenStyle: "flat" as const,
   stripExtensions: true,
-  content: true,
+  content: false,
   bleed: true,
 };
 
@@ -42,7 +42,7 @@ export function generateAsphaltFiles(document: UiDocument, settings: ExportSetti
     `strip_extensions = ${stripExtensions ? "true" : "false"}`,
     `content = ${content ? "true" : "false"}`,
     "",
-    "[inputs.figma_ui]",
+    "[inputs.images]",
     `path = ${tomlString(`${assetsPath}/**/*`)}`,
     `output_path = ${tomlString(outputPath)}`,
     `bleed = ${bleed ? "true" : "false"}`,

@@ -101,7 +101,7 @@ type ExportableSceneNode = SceneNode & {
 };
 
 function applyAsphaltAssetPaths(document: UiDocument, settings: ExportSettings): void {
-  const assetsPath = normalizeFolderPath(settings.asphaltAssetsPath, "assets");
+  const assetsPath = normalizeFolderPath(settings.asphaltAssetsPath, "assets/images");
 
   document.assets.forEach((asset) => {
     asset.asphaltPath = `${assetsPath}/${asset.fileName}`;
@@ -111,7 +111,7 @@ function applyAsphaltAssetPaths(document: UiDocument, settings: ExportSettings):
 async function exportAssetFiles(document: UiDocument, selection: readonly SceneNode[], settings: ExportSettings): Promise<ExportedAssetFile[]> {
   const nodeMap = buildNodeMap(selection);
   const files: ExportedAssetFile[] = [];
-  const assetsPath = normalizeFolderPath(settings.asphaltAssetsPath, "assets");
+  const assetsPath = normalizeFolderPath(settings.asphaltAssetsPath, "assets/images");
 
   for (const asset of document.assets) {
     const node = nodeMap.get(asset.nodeId);

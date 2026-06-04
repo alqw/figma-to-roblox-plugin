@@ -448,9 +448,9 @@
                     <input id="asphaltCreatorId" name="asphaltCreatorId" type="number" min="0" step="1" value="0" />
                   </div>
                 </div>
-                <div class="field"><label for="asphaltAssetsPath">PNG folder</label><input id="asphaltAssetsPath" name="asphaltAssetsPath" type="text" value="assets" spellcheck="false" /></div>
+                <div class="field"><label for="asphaltAssetsPath">PNG folder</label><input id="asphaltAssetsPath" name="asphaltAssetsPath" type="text" value="assets/images" spellcheck="false" /></div>
                 <div class="field"><label for="asphaltOutputPath">Codegen output</label><input id="asphaltOutputPath" name="asphaltOutputPath" type="text" value="src/shared/assets" spellcheck="false" /></div>
-                <div class="field"><label for="asphaltRequirePath">ASSETS path</label><input id="asphaltRequirePath" name="asphaltRequirePath" type="text" value="@shared/assets" spellcheck="false" /></div>
+                <div class="field"><label for="asphaltRequirePath">ASSETS path</label><input id="asphaltRequirePath" name="asphaltRequirePath" type="text" value="@shared/assets/images" spellcheck="false" /></div>
                 <div class="two">
                   <div class="field">
                     <label for="asphaltCodegenStyle">Codegen</label>
@@ -462,7 +462,7 @@
                   <label class="check" style="align-self:end;"><input name="asphaltStripExtensions" type="checkbox" checked /> Strip ext</label>
                 </div>
                 <div class="two">
-                  <label class="check"><input name="asphaltContent" type="checkbox" checked /> Content ids</label>
+                  <label class="check"><input name="asphaltContent" type="checkbox" /> Content ids</label>
                   <label class="check"><input name="asphaltBleed" type="checkbox" checked /> Alpha bleed</label>
                 </div>
               </div>
@@ -637,7 +637,7 @@
         reactRoblox: "@pkg/ReactRoblox",
         ripple: "@pkg/Ripple",
         videRipple: "@pkg/VideRipple",
-        asphaltAssets: "@shared/assets",
+        asphaltAssets: "@shared/assets/images",
       };
 
       restoreSettings();
@@ -829,7 +829,7 @@
           exportAssetFiles: d.has("exportAssetFiles"),
           asphaltCreatorType: String(d.get("asphaltCreatorType") || "user"),
           asphaltCreatorId: readNumber(d.get("asphaltCreatorId"), 0),
-          asphaltAssetsPath: String(d.get("asphaltAssetsPath") || "assets").trim() || "assets",
+          asphaltAssetsPath: String(d.get("asphaltAssetsPath") || "assets/images").trim() || "assets/images",
           asphaltOutputPath: String(d.get("asphaltOutputPath") || "src/shared/assets").trim() || "src/shared/assets",
           asphaltRequirePath: String(d.get("asphaltRequirePath") || defaults.asphaltAssets).trim(),
           asphaltCodegenStyle: String(d.get("asphaltCodegenStyle") || "flat"),
@@ -934,7 +934,7 @@
             "game.ReplicatedStorage.Packages.RippleVide",
             "game.ReplicatedStorage.Packages.VideRipple",
           ],
-          asphaltRequirePath: ["game.ReplicatedStorage.Assets"],
+          asphaltRequirePath: ["game.ReplicatedStorage.Assets", "@shared/assets"],
           asphaltOutputPath: ["src/assets"],
         };
         const currentDefaults = {
