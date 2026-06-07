@@ -1951,20 +1951,56 @@ function getRobloxClass(node: UiNode): "Frame" | "TextLabel" | "ImageLabel" | "T
   }
 }
 
+// Roblox UIStroke always draws OUTWARD, so a Figma inside/center stroke renders
+// `thickness` (or half) larger than the design and can overflow its parent.
+// Inset the box by the part of the stroke that would poke out so the rendered
+// outer edge matches Figma. Leaf-only — insetting a container would shift its
+// children (which are positioned against the un-inset size).
+function strokeInsetPx(node: UiNode): number {
+  if (node.children.length > 0) {
+    return 0;
+  }
+  const stroke = node.strokes[0];
+  if (!stroke || !node.strokeWeight || node.strokeWeight <= 0) {
+    return 0;
+  }
+  if (node.strokeAlign === "inside") {
+    return node.strokeWeight;
+  }
+  if (node.strokeAlign === "center") {
+    return node.strokeWeight / 2;
+  }
+  return 0;
+}
+
+function effectiveBox(node: UiNode): { x: number; y: number; width: number; height: number } {
+  const inset = strokeInsetPx(node);
+  if (inset <= 0) {
+    return { x: node.x, y: node.y, width: node.width, height: node.height };
+  }
+  return {
+    x: node.x + inset,
+    y: node.y + inset,
+    width: Math.max(1, node.width - 2 * inset),
+    height: Math.max(1, node.height - 2 * inset),
+  };
+}
+
 function renderSize(node: UiNode, context: RenderContext, settings: NormalizedSettings): string {
+  const box = effectiveBox(node);
   if (context.isRoot) {
     if (settings.rootSizing === "fill") {
-      return settings.sizingMode === "scale" ? "UDim2.fromScale(1, 1)" : udim2Offset(node.width, node.height);
+      return settings.sizingMode === "scale" ? "UDim2.fromScale(1, 1)" : udim2Offset(box.width, box.height);
     }
 
-    return udim2Offset(node.width, node.height);
+    return udim2Offset(box.width, box.height);
   }
 
   if (settings.sizingMode === "scale") {
-    return udim2Scale(safeRatio(node.width, context.parentWidth), safeRatio(node.height, context.parentHeight));
+    return udim2Scale(safeRatio(box.width, context.parentWidth), safeRatio(box.height, context.parentHeight));
   }
 
-  return udim2Offset(node.width, node.height);
+  return udim2Offset(box.width, box.height);
 }
 
 function renderPosition(node: UiNode, context: RenderContext, settings: NormalizedSettings, anchor: { x: number; y: number }): string {
@@ -1978,8 +2014,9 @@ function renderPosition(node: UiNode, context: RenderContext, settings: Normaliz
     return settings.sizingMode === "scale" ? "UDim2.fromScale(0, 0)" : udim2Offset(0, 0);
   }
 
-  const x = node.x + node.width * anchor.x;
-  const y = node.y + node.height * anchor.y;
+  const box = effectiveBox(node);
+  const x = box.x + box.width * anchor.x;
+  const y = box.y + box.height * anchor.y;
 
   if (settings.sizingMode === "scale") {
     return udim2Scale(safeRatio(x, context.parentWidth), safeRatio(y, context.parentHeight));

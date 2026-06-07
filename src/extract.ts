@@ -99,6 +99,7 @@ function extractNode(node: SceneNode, context: ExtractContext, zIndex: number): 
     gradients,
     strokes,
     strokeWeight: readStrokeWeight(node),
+    strokeAlign: readStrokeAlign(node),
     cornerRadius: readCornerRadius(node, context),
     clipsContent: "clipsContent" in node ? node.clipsContent : undefined,
     constraints: readConstraints(node),
@@ -676,7 +677,10 @@ function inferAssetReason(node: SceneNode, kind: UiNodeKind): AssetRef["reason"]
 }
 
 function registerAsset(node: SceneNode, context: ExtractContext, reason: AssetRef["reason"]): string {
-  const key = slugify(node.name) || "asset";
+  // Keep the Figma layer's case so the generated `ASSETS["SprintIconPressed"]`
+  // and the exported `SprintIconPressed.png` match the layer name. Asphalt keys
+  // its codegen off the filename verbatim, so the lookup lines up.
+  const key = assetKeyFromName(cleanNodeName(node.name)) || "asset";
   // Same name → same asset. Two Figma nodes with identical names (e.g. duplicated
   // check icons named "icon", or two "Rectangle 388") share one AssetRef and one
   // PNG export. Each Roblox-side ImageLabel still references ASSETS[key] — they
@@ -725,6 +729,23 @@ function readStrokeWeight(node: SceneNode): number | undefined {
   }
 
   return round(node.strokeWeight);
+}
+
+function readStrokeAlign(node: SceneNode): "inside" | "outside" | "center" | undefined {
+  if (!("strokeAlign" in node)) {
+    return undefined;
+  }
+
+  switch ((node as unknown as Record<string, unknown>).strokeAlign) {
+    case "INSIDE":
+      return "inside";
+    case "OUTSIDE":
+      return "outside";
+    case "CENTER":
+      return "center";
+    default:
+      return undefined;
+  }
 }
 
 function readCornerRadius(node: SceneNode, context: ExtractContext): number | undefined {
@@ -940,11 +961,13 @@ function warn(node: SceneNode, message: string): ConversionWarning {
   };
 }
 
-function slugify(value: string): string {
+// Sanitizes a layer name into an asset key / PNG file stem while preserving
+// case (so `SprintIconPressed` stays `SprintIconPressed`, not `sprinticonpressed`).
+// Only runs of characters unsafe for keys/filenames collapse to `_`.
+function assetKeyFromName(value: string): string {
   return value
     .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .slice(0, 48);
 }

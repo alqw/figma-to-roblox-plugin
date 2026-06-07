@@ -166,6 +166,10 @@ export type UiNode = {
   gradients: GradientPaintValue[];
   strokes: SolidPaintValue[];
   strokeWeight?: number;
+  // Figma stroke alignment. Roblox UIStroke always draws outward, so generators
+  // inset the element for `inside`/`center` strokes to keep the rendered size
+  // matching Figma (see strokeInsetPx).
+  strokeAlign?: "inside" | "outside" | "center";
   cornerRadius?: number;
   clipsContent?: boolean;
   constraints?: ConstraintValue;
