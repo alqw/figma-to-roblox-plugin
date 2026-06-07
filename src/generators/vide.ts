@@ -128,8 +128,8 @@ const WHITE_COLOR: Rgba = { r: 1, g: 1, b: 1, a: 1 };
 
 const DEFAULT_SETTINGS: NormalizedSettings = {
   target: "vide",
-  includeScreenGui: true,
-  includeStory: true,
+  includeScreenGui: false,
+  includeStory: false,
   mobileOnly: false,
   ignoreGuiInset: "off",
   rootName: "App",
@@ -168,6 +168,7 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   hoverTintAmount: 0.15,
   pressTintAmount: 0.2,
   videRequirePath: "@pkg/Vide",
+  videUtilRequirePath: "@shared/utils/VideUtil",
   reactRequirePath: "@pkg/React",
   reactRobloxRequirePath: "@pkg/ReactRoblox",
   storyRequirePath: "",
@@ -188,7 +189,6 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   const hasPressStates = pressPlans.hosts.size > 0;
   const hasTransitions = transition.plans.length > 0;
   const usesRipple = animationPlans.size > 0 || hasSmoothPress(pressPlans);
-  const needsActions = hasInteractions || hasCustomScrollbars || usesAutoScale;
   const needsChanged = animationPlans.size > 0 || hasPressStates;
   const needsSource = hasInteractions || usesAutoScale || hasInstantPress(pressPlans);
   const rootFunctionName = sanitizeIdentifier(settings.rootName || document.name || "App");
@@ -207,10 +207,6 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   lines.push("");
   lines.push(`local vide = ${requireExpression(settings.videRequirePath)}`);
   lines.push("local create = vide.create");
-  if (needsActions) {
-    lines.push("local action = vide.action");
-    lines.push("local cleanup = vide.cleanup");
-  }
   if (needsSource) {
     lines.push("local source = vide.source");
   }
@@ -229,22 +225,9 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   lines.push("");
   lines.push(...renderAssets(document.assets, settings));
   lines.push("");
-  if (hasInteractions) {
-    lines.push(...renderInteractionHelpers());
-    lines.push("");
-  }
-  if (hasCustomScrollbars) {
-    lines.push(...renderCustomScrollbarHelpers());
-    lines.push("");
-  }
-  if (usesRipple) {
-    lines.push(...renderAnimationHelpers());
-    lines.push("");
-  }
-  if (usesAutoScale) {
-    lines.push(...renderAutoScaleHelpers());
-    lines.push("");
-  }
+  // Shared UI helpers live in one module (settings.videUtilRequirePath) instead
+  // of being inlined into every screen — emit only the bindings this screen uses.
+  lines.push(...renderVideUtilBindings(settings, { hasInteractions, hasCustomScrollbars, usesRipple, usesAutoScale }));
   lines.push(`local function ${rootFunctionName}(props)`);
   lines.push(indent(1, "props = props or {}"));
   if (usesAutoScale) {
@@ -390,6 +373,7 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
     hoverTintAmount: clampNumber(settings.hoverTintAmount, 0, 1, DEFAULT_SETTINGS.hoverTintAmount),
     pressTintAmount: clampNumber(settings.pressTintAmount, 0, 1, DEFAULT_SETTINGS.pressTintAmount),
     videRequirePath: settings.videRequirePath || DEFAULT_SETTINGS.videRequirePath,
+    videUtilRequirePath: settings.videUtilRequirePath || DEFAULT_SETTINGS.videUtilRequirePath,
     reactRequirePath: settings.reactRequirePath || DEFAULT_SETTINGS.reactRequirePath,
     reactRobloxRequirePath: settings.reactRobloxRequirePath || DEFAULT_SETTINGS.reactRobloxRequirePath,
     storyRequirePath: settings.storyRequirePath || DEFAULT_SETTINGS.storyRequirePath,
@@ -820,107 +804,34 @@ function autoScaleEnabledFor(context: RenderContext, settings: NormalizedSetting
   return Boolean(settings.autoScaleToDesign);
 }
 
-function renderAutoScaleHelpers(): string[] {
-  return [
-    "-- Subscribes to a GuiObject's AbsoluteSize and emits the uniform scale needed",
-    "-- to fit the design (width × height) into it.",
-    "local function attachAutoScale(designWidth, designHeight, scale)",
-    "    return action(function(instance)",
-    "        if not instance:IsA(\"GuiObject\") then return end",
-    "        local function update()",
-    "            local size = instance.AbsoluteSize",
-    "            if size.X <= 0 or size.Y <= 0 then return end",
-    "            scale(math.min(size.X / designWidth, size.Y / designHeight))",
-    "        end",
-    "        update()",
-    "        local conn = instance:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(update)",
-    "        cleanup(function() conn:Disconnect() end)",
-    "    end)",
-    "end",
-    "",
-    "-- Walks the root's descendants on mount, remembers each UIStroke and",
-    "-- UICorner's design pixel value, and rescales them whenever the root's",
-    "-- AbsoluteSize changes. Children added later via DescendantAdded are",
-    "-- picked up automatically. Uses target.AbsoluteSize so it works both",
-    "-- under a ScreenGui (size ≈ viewport) and inside a storybook preview",
-    "-- pane (size = preview frame).",
-    "local function attachPixelAutoScale(designWidth)",
-    "    return action(function(target)",
-    "        if not target:IsA(\"GuiObject\") then return end",
-    "",
-    "        local strokes = {}   -- UIStroke -> original Thickness",
-    "        local corners = {}   -- UICorner -> original CornerRadius (UDim)",
-    "        local function register(child)",
-    "            if child:IsA(\"UIStroke\") and not strokes[child] then",
-    "                strokes[child] = child.Thickness",
-    "            elseif child:IsA(\"UICorner\") and not corners[child] then",
-    "                corners[child] = child.CornerRadius",
-    "            end",
-    "        end",
-    "        local function applyScale()",
-    "            local size = target.AbsoluteSize",
-    "            if size.X <= 0 then return end",
-    "            local factor = size.X / designWidth",
-    "            for stroke, original in pairs(strokes) do",
-    "                if stroke.Parent then",
-    "                    stroke.Thickness = original * factor",
-    "                else",
-    "                    strokes[stroke] = nil",
-    "                end",
-    "            end",
-    "            for corner, original in pairs(corners) do",
-    "                if corner.Parent then",
-    "                    -- Preserve any Scale component, scale the Offset.",
-    "                    corner.CornerRadius = UDim.new(original.Scale, original.Offset * factor)",
-    "                else",
-    "                    corners[corner] = nil",
-    "                end",
-    "            end",
-    "        end",
-    "",
-    "        for _, descendant in pairs(target:GetDescendants()) do",
-    "            register(descendant)",
-    "        end",
-    "        local addedConn = target.DescendantAdded:Connect(function(d)",
-    "            register(d)",
-    "            applyScale()",
-    "        end)",
-    "        local sizeConn = target:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(applyScale)",
-    "        applyScale()",
-    "",
-    "        cleanup(function()",
-    "            addedConn:Disconnect()",
-    "            sizeConn:Disconnect()",
-    "        end)",
-    "    end)",
-    "end",
-  ];
-}
-
-function renderAnimationHelpers(): string[] {
-  return [
-    "local function fadeTransparency(baseTransparency, progress)",
-    "    return 1 - ((1 - baseTransparency) * progress)",
-    "end",
-    "",
-    "-- Signed t: positive = lighten toward white, negative = darken toward black.",
-    "local function tintColor(base, t)",
-    "    if t > 0 then",
-    "        return base:Lerp(Color3.fromRGB(255, 255, 255), math.min(1, t))",
-    "    elseif t < 0 then",
-    "        return base:Lerp(Color3.fromRGB(0, 0, 0), math.min(1, -t))",
-    "    end",
-    "    return base",
-    "end",
-    "",
-    "local function startAnimation(goal)",
-    "    return function(spring)",
-    "        task.defer(function()",
-    "            spring:setGoal(goal)",
-    "        end)",
-    "    end",
-    "end",
-  ];
+// Shared UI helpers (attachAutoScale, onActivated, customScrollbar, animation
+// math, …) live in one module (settings.videUtilRequirePath) instead of being
+// inlined into every generated screen. Emit `local X = VideUtil.X` only for the
+// helpers this screen actually uses; the call sites keep the same bare names.
+function renderVideUtilBindings(
+  settings: NormalizedSettings,
+  needs: { hasInteractions: boolean; hasCustomScrollbars: boolean; usesRipple: boolean; usesAutoScale: boolean },
+): string[] {
+  const bindings: string[] = [];
+  if (needs.hasInteractions) {
+    bindings.push("local onActivated = VideUtil.onActivated");
+  }
+  if (needs.hasCustomScrollbars) {
+    bindings.push("local customScrollbar = VideUtil.customScrollbar");
+  }
+  if (needs.usesRipple) {
+    bindings.push("local fadeTransparency = VideUtil.fadeTransparency");
+    bindings.push("local tintColor = VideUtil.tintColor");
+    bindings.push("local startAnimation = VideUtil.startAnimation");
+  }
+  if (needs.usesAutoScale) {
+    bindings.push("local attachAutoScale = VideUtil.attachAutoScale");
+    bindings.push("local attachPixelAutoScale = VideUtil.attachPixelAutoScale");
+  }
+  if (bindings.length === 0) {
+    return [];
+  }
+  return [`local VideUtil = ${requireExpression(settings.videUtilRequirePath)}`, ...bindings, ""];
 }
 
 function renderAnimationLocals(plans: Map<string, AnimationPlan>, level: number): string[] {
@@ -1110,23 +1021,6 @@ function assetLookupKey(assetKey: string, settings: NormalizedSettings): string 
   return assetKey;
 }
 
-function renderInteractionHelpers(): string[] {
-  return [
-    "local function onActivated(callback)",
-    "    return action(function(instance)",
-    "        if not instance:IsA(\"GuiButton\") then",
-    "            return",
-    "        end",
-    "",
-    "        local connection = instance.Activated:Connect(callback)",
-    "        cleanup(function()",
-    "            connection:Disconnect()",
-    "        end)",
-    "    end)",
-    "end",
-  ];
-}
-
 function renderInteractionLocals(plans: InteractionPlans, level: number): string[] {
   const lines: string[] = [];
 
@@ -1139,76 +1033,6 @@ function renderInteractionLocals(plans: InteractionPlans, level: number): string
   });
 
   return lines;
-}
-
-function renderCustomScrollbarHelpers(): string[] {
-  return [
-    "local function customScrollbar(scrollerName, trackName, thumbName, axis)",
-    "    return action(function(wrapper)",
-    "        local connections = {}",
-    "",
-    "        cleanup(function()",
-    "            for _, connection in ipairs(connections) do",
-    "                connection:Disconnect()",
-    "            end",
-    "        end)",
-    "",
-    "        task.defer(function()",
-    "            local scroller = wrapper:FindFirstChild(scrollerName, true)",
-    "            local track = wrapper:FindFirstChild(trackName, true)",
-    "            if not scroller or not track or not scroller:IsA(\"ScrollingFrame\") or not track:IsA(\"GuiObject\") then",
-    "                return",
-    "            end",
-    "",
-    "            local thumb = track",
-    "            if thumbName ~= \"\" then",
-    "                local foundThumb = track:FindFirstChild(thumbName, true)",
-    "                if foundThumb and foundThumb:IsA(\"GuiObject\") then",
-    "                    thumb = foundThumb",
-    "                end",
-    "            end",
-    "",
-    "            local function update()",
-    "                local window = scroller.AbsoluteWindowSize",
-    "                local canvas = scroller.AbsoluteCanvasSize",
-    "                local position = scroller.CanvasPosition",
-    "",
-    "                if axis == \"x\" then",
-    "                    local viewport = math.max(window.X, 1)",
-    "                    local total = math.max(canvas.X, viewport)",
-    "                    local trackLength = math.max(track.AbsoluteSize.X, 1)",
-    "                    local ratio = math.clamp(viewport / total, 0, 1)",
-    "                    local thumbLength = math.max(8, trackLength * ratio)",
-    "                    local maxCanvas = math.max(total - viewport, 1)",
-    "                    local progress = math.clamp(position.X / maxCanvas, 0, 1)",
-    "                    local maxTravel = math.max(trackLength - thumbLength, 0)",
-    "                    thumb.Size = UDim2.new(0, thumbLength, thumb.Size.Y.Scale, thumb.Size.Y.Offset)",
-    "                    thumb.Position = UDim2.new(0, maxTravel * progress, thumb.Position.Y.Scale, thumb.Position.Y.Offset)",
-    "                    track.Visible = total > viewport + 1",
-    "                else",
-    "                    local viewport = math.max(window.Y, 1)",
-    "                    local total = math.max(canvas.Y, viewport)",
-    "                    local trackLength = math.max(track.AbsoluteSize.Y, 1)",
-    "                    local ratio = math.clamp(viewport / total, 0, 1)",
-    "                    local thumbLength = math.max(8, trackLength * ratio)",
-    "                    local maxCanvas = math.max(total - viewport, 1)",
-    "                    local progress = math.clamp(position.Y / maxCanvas, 0, 1)",
-    "                    local maxTravel = math.max(trackLength - thumbLength, 0)",
-    "                    thumb.Size = UDim2.new(thumb.Size.X.Scale, thumb.Size.X.Offset, 0, thumbLength)",
-    "                    thumb.Position = UDim2.new(thumb.Position.X.Scale, thumb.Position.X.Offset, 0, maxTravel * progress)",
-    "                    track.Visible = total > viewport + 1",
-    "                end",
-    "            end",
-    "",
-    "            table.insert(connections, scroller:GetPropertyChangedSignal(\"CanvasPosition\"):Connect(update))",
-    "            table.insert(connections, scroller:GetPropertyChangedSignal(\"AbsoluteCanvasSize\"):Connect(update))",
-    "            table.insert(connections, scroller:GetPropertyChangedSignal(\"AbsoluteWindowSize\"):Connect(update))",
-    "            table.insert(connections, track:GetPropertyChangedSignal(\"AbsoluteSize\"):Connect(update))",
-    "            update()",
-    "        end)",
-    "    end)",
-    "end",
-  ];
 }
 
 function renderReturnNode(

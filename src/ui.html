@@ -352,8 +352,8 @@
                 <label for="rootName">Component name</label>
                 <input id="rootName" name="rootName" type="text" value="App" spellcheck="false" />
               </div>
-              <label class="check"><input name="includeScreenGui" type="checkbox" checked /> Wrap in ScreenGui</label>
-              <label class="check"><input name="includeStory" type="checkbox" checked /> Generate .story.luau (Flipbook)</label>
+              <label class="check"><input name="includeScreenGui" type="checkbox" /> Wrap in ScreenGui</label>
+              <label class="check"><input name="includeStory" type="checkbox" /> Generate .story.luau (Flipbook)</label>
               <label class="check"><input name="mobileOnly" type="checkbox" /> Mobile-only module (<code style="margin-left:2px;">return { render = …, mobileOnly = true }</code>)</label>
               <div class="field">
                 <label for="ignoreGuiInset">ignoreGuiInset (return field)</label>
@@ -371,6 +371,10 @@
               <div class="field" data-show-when="target=vide">
                 <label for="videRequirePath">Vide</label>
                 <input id="videRequirePath" name="videRequirePath" type="text" value="@pkg/Vide" spellcheck="false" />
+              </div>
+              <div class="field" data-show-when="target=vide">
+                <label for="videUtilRequirePath">VideUtil (shared helpers)</label>
+                <input id="videUtilRequirePath" name="videUtilRequirePath" type="text" value="@shared/utils/VideUtil" spellcheck="false" />
               </div>
               <div class="field" data-show-when="target=react-roblox">
                 <label for="reactRequirePath">React</label>
@@ -656,6 +660,7 @@
       const status = $("#status"), message = $("#message");
       const defaults = {
         vide: "@pkg/Vide",
+        videUtil: "@shared/utils/VideUtil",
         react: "@pkg/React",
         reactRoblox: "@pkg/ReactRoblox",
         ripple: "@pkg/Ripple",
@@ -871,6 +876,7 @@
           hoverTintAmount: readNumber(d.get("hoverTintAmount"), 0.15),
           pressTintAmount: readNumber(d.get("pressTintAmount"), 0.2),
           videRequirePath: String(d.get("videRequirePath") || defaults.vide).trim(),
+          videUtilRequirePath: String(d.get("videUtilRequirePath") || defaults.videUtil).trim(),
           reactRequirePath: String(d.get("reactRequirePath") || defaults.react).trim(),
           reactRobloxRequirePath: String(d.get("reactRobloxRequirePath") || defaults.reactRoblox).trim(),
           storyRequirePath: String(d.get("storyRequirePath") || "").trim(),

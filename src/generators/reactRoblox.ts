@@ -187,6 +187,9 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   hoverTintAmount: 0.15,
   pressTintAmount: 0.2,
   videRequirePath: "@pkg/Vide",
+  // Unused by the React target (helpers are inlined here), but required by the
+  // shared ExportSettings type.
+  videUtilRequirePath: "@shared/utils/VideUtil",
   reactRequirePath: "@pkg/React",
   reactRobloxRequirePath: "@pkg/ReactRoblox",
   storyRequirePath: "",

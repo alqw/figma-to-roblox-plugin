@@ -246,6 +246,10 @@ export type ExportSettings = {
   hoverTintAmount: number;
   pressTintAmount: number;
   videRequirePath: string;
+  // Module path to the shared Vide UI helpers (attachAutoScale, onActivated,
+  // customScrollbar, animation math, …). Generated screens require this instead
+  // of inlining the helpers, so the same functions aren't duplicated everywhere.
+  videUtilRequirePath: string;
   reactRequirePath: string;
   reactRobloxRequirePath: string;
   storyRequirePath: string;
