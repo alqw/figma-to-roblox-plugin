@@ -465,8 +465,8 @@ SprintButtonPressed @pressed:smooth    -- cross-fade in via a Ripple spring
 
 Notes:
 
-- It's a **true swap**: while held, the base hides its own visual and the overlay shows — so it works for **transparent / semi-transparent buttons** (you never see both at once). The base is not hidden via `Visible` (that would drop the press); it stays interactive and only its transparency is driven. `:smooth` cross-fades the two.
-- Only each layer's **own** visual is hidden/faded, so make the normal and pressed each a self-contained single layer (a `Frame`/`Image`/`ImageButton`, **not** a button with a separate visible label child). Keep the pressed overlay **above** the base in z-order.
+- It's a **true swap**: while held, the base fully hides and the overlay shows, so only one is ever visible — including **transparent / semi-transparent buttons**. The base is not hidden via `Visible` (that would drop the press); it stays interactive.
+- **Container buttons work**: if the base is a plain `Frame` with children (an icon, a stroked ring, a label…), it is rendered as a `CanvasGroup` and its `GroupTransparency` hides the whole subtree at once while it stays pressable. (A base that is itself a `TextButton`/`ImageButton` with separate visible children can't be grouped — make those single-layer.) Keep the pressed overlay **above** the base in z-order.
 - The swap is wired to the button's `GuiState` and **merged into one handler** with its hover/press animation, so it works alongside `@hover` / `@press` and auto-animation.
 - The tag is opt-in per layer — nothing else in the design is touched. An unpaired `@pressed` goes to Warnings and stays a normal layer.
 - `:smooth` needs Ripple enabled; with `Animations -> Provider -> None` it falls back to instant.

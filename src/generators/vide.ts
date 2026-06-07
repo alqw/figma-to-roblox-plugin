@@ -720,6 +720,29 @@ function pressSetLines(plan: PressStatePlan, level: number, pressed: boolean): s
   return [];
 }
 
+// GroupTransparency for a CanvasGroup-wrapped press host/variant: 0 = shown,
+// 1 = hidden. Host hides on press; smooth variant fades in (mirror).
+function renderPressGroupTransparency(
+  level: number,
+  pressHostPlan: PressStatePlan | undefined,
+  pressVariantPlan: PressStatePlan | undefined,
+  isGroupHost: boolean,
+  isGroupVariant: boolean,
+): string[] {
+  if (isGroupHost && pressHostPlan) {
+    if (pressHostPlan.transition === "smooth" && pressHostPlan.getterName) {
+      return [indent(level, `GroupTransparency = function() return ${pressHostPlan.getterName}() end,`)];
+    }
+    if (pressHostPlan.sourceName) {
+      return [indent(level, `GroupTransparency = function() return ${pressHostPlan.sourceName}() and 1 or 0 end,`)];
+    }
+  }
+  if (isGroupVariant && pressVariantPlan && pressVariantPlan.getterName) {
+    return [indent(level, `GroupTransparency = function() return 1 - ${pressVariantPlan.getterName}() end,`)];
+  }
+  return [];
+}
+
 function renderPressStateLocals(hosts: Map<string, PressStatePlan>, level: number): string[] {
   const lines: string[] = [];
 
@@ -1256,15 +1279,29 @@ function renderNode(
   }
 
   const lines: string[] = [];
-  const className = getRobloxClass(node);
   const pressHostPlan = pressPlans.hosts.get(node.id);
   const pressVariantPlan = pressPlans.variants.get(node.id);
-  const animationPlan = withPressHide(withPressFade(animationPlans.get(node.id), pressVariantPlan), pressHostPlan);
+  // A press host/variant that is a CONTAINER can't hide via own-transparency
+  // (children stay visible) or `Visible` (the host loses the press → it
+  // oscillates). Render it as a CanvasGroup and drive `GroupTransparency`,
+  // which hides the whole subtree at once while staying Active. CanvasGroup
+  // isn't a GuiButton or ImageLabel, so only plain frames qualify.
+  const canGroup = node.kind === "frame";
+  const isGroupHost = Boolean(pressHostPlan) && node.children.length > 0 && canGroup;
+  const isGroupVariant = Boolean(pressVariantPlan && pressVariantPlan.transition === "smooth") && node.children.length > 0 && canGroup;
+  const isPressGroup = isGroupHost || isGroupVariant;
+  // Grouped nodes hide via GroupTransparency, so don't also drive their own
+  // transparency (that path only covers the node's own fill, not children).
+  const animationPlan = isPressGroup
+    ? animationPlans.get(node.id)
+    : withPressHide(withPressFade(animationPlans.get(node.id), pressVariantPlan), pressHostPlan);
+  const className = isPressGroup ? "CanvasGroup" : getRobloxClass(node);
 
   lines.push(indent(level, `create "${className}" {`));
   lines.push(indent(level + 1, `Name = ${luaString(node.name)},`));
   lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans, pressVariantPlan, animationPlan?.revealVisibleGetter));
   lines.push(...renderCommonVisuals(node, level + 1, settings, animationPlan));
+  lines.push(...renderPressGroupTransparency(level + 1, pressHostPlan, pressVariantPlan, isGroupHost, isGroupVariant));
   lines.push(...renderClassProperties(node, level + 1, settings, animationPlan));
   lines.push(...renderAnimationEvents(node, level + 1, animationPlan, pressHostPlan));
   lines.push(...renderInteractionEvents(node, level + 1, interactionPlans));

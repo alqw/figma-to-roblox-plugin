@@ -565,7 +565,7 @@
                     <code>@pressed:smooth</code><span>cross-fade in via a spring</span>
                     <code>@pressed:instant</code><span>instant swap (explicit)</span>
                   </div>
-                  <p>It's a true swap — while held, the base hides its own visual (it stays interactive, only its transparency is driven) and the overlay shows, so it works for transparent buttons too. <code>:smooth</code> cross-fades the two. Make each of the normal and pressed a self-contained single layer (a Frame/Image, not a button with a separate visible label child) and keep the pressed overlay above the base. <code>:smooth</code> needs Ripple animations enabled — with animations off it falls back to instant.</p>
+                  <p>It's a true swap — while held, the base fully hides and the overlay shows, so only one is ever visible (works for transparent buttons too). Container buttons are fine: a base that's a plain Frame with children (icon, ring, label…) is rendered as a CanvasGroup so the whole thing hides at once while staying pressable. <code>:smooth</code> cross-fades the two. Keep the pressed overlay above the base in z-order. <code>:smooth</code> needs Ripple animations enabled — with animations off it falls back to instant.</p>
                 </div>
                 <div>
                   <h3>Tabs</h3>
