@@ -546,6 +546,8 @@
                     <code>@press:shrink</code><span>scale down while pressed</span>
                     <code>@enter:pop</code><span>pop on mount</span>
                     <code>@enter:fade</code><span>fade on mount</span>
+                    <code>@leave:fade</code><span>fade out when hidden</span>
+                    <code>@leave:pop</code><span>pop out when hidden</span>
                     <code>@animate</code><span>hover:grow + press:shrink</span>
                     <code>@hover:lighten</code><span>brighten BG on hover</span>
                     <code>@hover:darken</code><span>darken BG on hover</span>
@@ -553,6 +555,7 @@
                     <code>@press:darken</code><span>darken BG on press</span>
                   </div>
                   <p>Scale and tint effects combine — <code>Button @hover:grow @hover:lighten @press:shrink @press:darken</code> animates both at once.</p>
+                  <p><code>@leave:*</code> is the exit animation. It only fires on layers that an interaction actually hides — a tab <code>@panel</code> or a <code>@show</code>/<code>@hide</code>/<code>@toggle</code> target — and replaces the instant hide with a fade/pop out (the element stays mounted until it finishes). Enter and leave can differ: <code>Modal @enter:pop @leave:fade</code>. <code>fade</code> only fades the layer's own fill, while <code>pop</code>/<code>shrink</code>/<code>grow</code> scale the whole subtree — so for a panel with content prefer a scale effect (or combine). On a layer that's never hidden, <code>@leave</code> warns and does nothing.</p>
                 </div>
                 <div>
                   <h3>Pressed states (swap)</h3>

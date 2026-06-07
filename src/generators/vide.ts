@@ -56,6 +56,10 @@ type AnimationPlan = {
   // smooth → fade out via `1 - spring`.
   pressHideSource?: string;
   pressHideFadeGetter?: string;
+  // Reveal/leave transition: this node's Visible is driven by a presence spring
+  // (`> 0` while it animates in/out) instead of a plain boolean, so an exit
+  // animation can finish before the node is actually hidden.
+  revealVisibleGetter?: string;
 };
 
 type TabGroupPlan = {
@@ -93,6 +97,23 @@ type PressStatePlan = {
 type PressPlans = {
   hosts: Map<string, PressStatePlan>;
   variants: Map<string, PressStatePlan>;
+};
+
+// An animated show/hide for a node that a tab/visibility interaction would
+// otherwise toggle instantly. A presence spring (0 hidden … 1 shown) drives the
+// fade + `Visible`; an optional scale spring drives a pop. An `effect` follows
+// the node's visibility condition and retargets both springs.
+type TransitionPlan = {
+  nodeId: string;
+  presenceGetter: string;
+  presenceSpring: string;
+  scaleGetter: string;
+  scaleSpring: string;
+  hasScale: boolean;
+  presenceInit: number;
+  scaleInit: number;
+  leaveEndScale: number;
+  shownExpr: string;
 };
 
 type CustomScrollbarTrack = {
@@ -154,13 +175,16 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
 
 export function generateVide(document: UiDocument, rawSettings: ExportSettings): ExportResult {
   const settings = normalizeSettings(rawSettings);
-  const animationPlans = collectAnimationPlans(document.nodes, settings);
   const interactionPlans = collectInteractionPlans(document.nodes);
+  const transition = collectTransitionPlans(document.nodes, settings, interactionPlans, document.warnings);
+  const animationPlans = collectAnimationPlans(document.nodes, settings, new Set(transition.animationPlans.keys()));
+  transition.animationPlans.forEach((plan, id) => animationPlans.set(id, plan));
   const pressPlans = collectPressStatePlans(document.nodes, settings, document.warnings);
   const hasInteractions = hasInteractionPlans(interactionPlans);
   const hasCustomScrollbars = hasCustomScrollbarNodes(document.nodes);
   const usesAutoScale = settings.autoScaleToDesign && document.width > 0 && document.height > 0;
   const hasPressStates = pressPlans.hosts.size > 0;
+  const hasTransitions = transition.plans.length > 0;
   const usesRipple = animationPlans.size > 0 || hasSmoothPress(pressPlans);
   const needsActions = hasInteractions || hasCustomScrollbars || usesAutoScale;
   const needsChanged = animationPlans.size > 0 || hasPressStates;
@@ -190,6 +214,9 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   }
   if (needsChanged) {
     lines.push("local changed = vide.changed");
+  }
+  if (hasTransitions) {
+    lines.push("local effect = vide.effect");
   }
   if (usesRipple) {
     lines.push(`local ripple = ${requireExpression(settings.rippleRequirePath)}`);
@@ -232,6 +259,10 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   }
   if (hasPressStates) {
     lines.push(...renderPressStateLocals(pressPlans.hosts, 1));
+    lines.push("");
+  }
+  if (hasTransitions) {
+    lines.push(...renderTransitionLocals(transition.plans, 1));
     lines.push("");
   }
 
@@ -389,7 +420,7 @@ function renderStoryRoot(
   return lines;
 }
 
-function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings): Map<string, AnimationPlan> {
+function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings, skip: Set<string>): Map<string, AnimationPlan> {
   const plans = new Map<string, AnimationPlan>();
   if (settings.animationProvider === "none") {
     return plans;
@@ -397,6 +428,13 @@ function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings): M
 
   let index = 1;
   const visit = (node: UiNode) => {
+    // `@leave` nodes are handled by the transition system (which owns their
+    // enter + exit), so skip them here to avoid a duplicate mount-only enter.
+    if (skip.has(node.id)) {
+      node.children.forEach(visit);
+      return;
+    }
+
     const spec = settings.animateTaggedNodes ? node.animation : undefined;
     const tagged = Boolean(spec);
     const isButton = node.kind === "button" || node.kind === "image-button";
@@ -888,6 +926,10 @@ function renderAnimationLocals(plans: Map<string, AnimationPlan>, level: number)
   const lines: string[] = [];
 
   plans.forEach((plan) => {
+    // Transition nodes declare their springs in renderTransitionLocals.
+    if (plan.revealVisibleGetter) {
+      return;
+    }
     if (plan.hasScale) {
       lines.push(indent(level, `local ${plan.getterName}, ${plan.springName} = useSpring(${round(plan.initialScale, 3)}, springConfig)`));
       if (plan.initialScale !== plan.restScale) {
@@ -903,6 +945,133 @@ function renderAnimationLocals(plans: Map<string, AnimationPlan>, level: number)
     }
   });
 
+  return lines;
+}
+
+// Builds an animated show/hide for every `@leave` node that an interaction
+// actually toggles. Returns both the transition plans (for emitting the spring
+// locals + driving effect) and the synthesized AnimationPlans that re-use the
+// existing fade/UIScale rendering. Nodes here are excluded from
+// `collectAnimationPlans` so they don't also get a mount-only enter.
+function collectTransitionPlans(
+  nodes: UiNode[],
+  settings: NormalizedSettings,
+  interactionPlans: InteractionPlans,
+  warnings: ConversionWarning[],
+): { plans: TransitionPlan[]; animationPlans: Map<string, AnimationPlan> } {
+  const plans: TransitionPlan[] = [];
+  const animationPlans = new Map<string, AnimationPlan>();
+  if (settings.animationProvider === "none" || !settings.animateTaggedNodes) {
+    return { plans, animationPlans };
+  }
+
+  let index = 1;
+  const visit = (node: UiNode) => {
+    const leave = node.animation?.leave;
+    if (leave) {
+      const visibility = resolveVisibilityCondition(node, interactionPlans);
+      if (!visibility) {
+        warnings.push({
+          nodeId: node.id,
+          nodeName: node.name,
+          message: `@leave on "${node.name}" has no effect — the node is never hidden by a tab or show/hide interaction.`,
+        });
+      } else {
+        const enter = node.animation?.enter;
+        const hasEnter = Boolean(enter);
+        const enterStartScale = enter ? getEnterInitialScale(enter, settings) : 1;
+        const leaveEndScale = leaveScaleFor(leave, settings);
+        const hasScale = enterStartScale !== 1 || leaveEndScale !== 1;
+        const base = `${lowerFirst(sanitizeIdentifier(node.name || "Node"))}Reveal${index}`;
+        index += 1;
+
+        const presenceGetter = `${base}Presence`;
+        const presenceSpring = `${base}PresenceSpring`;
+        const scaleGetter = `${base}Scale`;
+        const scaleSpring = `${base}ScaleSpring`;
+
+        plans.push({
+          nodeId: node.id,
+          presenceGetter,
+          presenceSpring,
+          scaleGetter,
+          scaleSpring,
+          hasScale,
+          presenceInit: visibility.startsShown && !hasEnter ? 1 : 0,
+          scaleInit: hasEnter ? enterStartScale : 1,
+          leaveEndScale,
+          shownExpr: visibility.shownExpr,
+        });
+
+        animationPlans.set(node.id, {
+          nodeId: node.id,
+          getterName: hasScale ? scaleGetter : "",
+          springName: hasScale ? scaleSpring : "",
+          fadeGetterName: presenceGetter,
+          revealVisibleGetter: presenceGetter,
+          hoverTintGoal: 0,
+          pressTintGoal: 0,
+          hasScale,
+          hasTint: false,
+          initialScale: 1,
+          restScale: 1,
+          hoverScale: 1,
+          pressScale: 1,
+          hasInteraction: false,
+        });
+      }
+    }
+
+    node.children.forEach(visit);
+  };
+
+  nodes.forEach(visit);
+  return { plans, animationPlans };
+}
+
+// The Lua condition (Vide source form) that's true while the node should show,
+// plus whether it starts shown — mirrors renderVisibilityExpression's pairing.
+function resolveVisibilityCondition(node: UiNode, plans: InteractionPlans): { shownExpr: string; startsShown: boolean } | undefined {
+  for (const interaction of node.interactions) {
+    if (interaction.type === "tab" && interaction.role === "panel") {
+      const plan = plans.tabs.get(interaction.group);
+      if (plan) {
+        return { shownExpr: `${plan.variableName}() == ${luaString(interaction.value)}`, startsShown: plan.defaultValue === interaction.value };
+      }
+    }
+    if (interaction.type === "visibility" && interaction.role === "target") {
+      const plan = plans.visibility.get(interaction.target);
+      if (plan) {
+        return { shownExpr: `${plan.variableName}()`, startsShown: plan.defaultVisible };
+      }
+    }
+  }
+  return undefined;
+}
+
+// The scale a leaving node settles to: shrink collapses inward, grow/pop bursts
+// outward, fade stays at full size (opacity only).
+function leaveScaleFor(effect: AnimationEffect, settings: NormalizedSettings): number {
+  if (effect === "shrink") return settings.enterScale;
+  if (effect === "grow" || effect === "pop") return settings.hoverScale;
+  return 1;
+}
+
+function renderTransitionLocals(plans: TransitionPlan[], level: number): string[] {
+  const lines: string[] = [];
+  plans.forEach((plan) => {
+    lines.push(indent(level, `local ${plan.presenceGetter}, ${plan.presenceSpring} = useSpring(${round(plan.presenceInit, 3)}, springConfig)`));
+    if (plan.hasScale) {
+      lines.push(indent(level, `local ${plan.scaleGetter}, ${plan.scaleSpring} = useSpring(${round(plan.scaleInit, 3)}, springConfig)`));
+    }
+    lines.push(indent(level, "effect(function()"));
+    lines.push(indent(level + 1, `local shown = ${plan.shownExpr}`));
+    lines.push(indent(level + 1, `${plan.presenceSpring}:setGoal(shown and 1 or 0)`));
+    if (plan.hasScale) {
+      lines.push(indent(level + 1, `${plan.scaleSpring}:setGoal(shown and 1 or ${round(plan.leaveEndScale, 3)})`));
+    }
+    lines.push(indent(level, "end)"));
+  });
   return lines;
 }
 
@@ -1094,7 +1263,7 @@ function renderNode(
 
   lines.push(indent(level, `create "${className}" {`));
   lines.push(indent(level + 1, `Name = ${luaString(node.name)},`));
-  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans, pressVariantPlan));
+  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans, pressVariantPlan, animationPlan?.revealVisibleGetter));
   lines.push(...renderCommonVisuals(node, level + 1, settings, animationPlan));
   lines.push(...renderClassProperties(node, level + 1, settings, animationPlan));
   lines.push(...renderAnimationEvents(node, level + 1, animationPlan, pressHostPlan));
@@ -1141,7 +1310,7 @@ function renderCustomScrollingFrame(
 
   lines.push(indent(level, `create "Frame" {`));
   lines.push(indent(level + 1, `Name = ${luaString(node.name)},`));
-  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans, pressPlans.variants.get(node.id)));
+  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans, pressPlans.variants.get(node.id), animationPlans.get(node.id)?.revealVisibleGetter));
   lines.push(indent(level + 1, "BackgroundTransparency = 1,"));
   scrollbars.forEach((scrollbar) => {
     lines.push(indent(level + 1, `customScrollbar(${luaString(scrollerName)}, ${luaString(scrollbar.track.name)}, ${luaString(scrollbar.thumb?.name || "")}, ${luaString(scrollbar.axis)}),`));
@@ -1265,6 +1434,7 @@ function renderGeometry(
   settings: NormalizedSettings,
   interactionPlans: InteractionPlans,
   pressVariantPlan: PressStatePlan | undefined,
+  revealVisibleGetter: string | undefined,
 ): string[] {
   const lines: string[] = [];
   const anchor = getAnchor(node, settings, context);
@@ -1292,11 +1462,13 @@ function renderGeometry(
   lines.push(indent(level, `LayoutOrder = ${node.zIndex},`));
   lines.push(indent(level, `ZIndex = ${Math.max(1, node.zIndex)},`));
 
-  // A `@pressed` variant's visibility is owned by its host: instant binds
-  // `Visible` to the host's boolean source; smooth keeps it visible and fades
-  // transparency instead (handled via withPressFade). Either overrides the
-  // layer's Figma visibility and any tab/show-hide binding.
-  if (pressVariantPlan && pressVariantPlan.transition === "instant" && pressVariantPlan.sourceName) {
+  // A `@leave` node drives Visible off its presence spring so the exit
+  // animation can finish before it disappears (and it auto-shows when the
+  // spring rises again). Highest priority — it replaces the raw tab/show-hide
+  // binding, which instead feeds the spring goal via an effect.
+  if (revealVisibleGetter) {
+    lines.push(indent(level, `Visible = function() return ${revealVisibleGetter}() > 0.001 end,`));
+  } else if (pressVariantPlan && pressVariantPlan.transition === "instant" && pressVariantPlan.sourceName) {
     lines.push(indent(level, `Visible = function() return ${pressVariantPlan.sourceName}() end,`));
   } else if (pressVariantPlan && pressVariantPlan.transition === "smooth") {
     lines.push(indent(level, "Visible = true,"));

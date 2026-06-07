@@ -382,6 +382,8 @@ Effects come in **two independent channels** that can combine on a single node:
 | `@press:shrink` | scale down on press |
 | `@enter:pop` | pop in on mount |
 | `@enter:fade` | fade in on mount |
+| `@leave:fade` | fade out when hidden |
+| `@leave:pop` / `@leave:shrink` / `@leave:grow` | scale out (burst / collapse) when hidden |
 | `@animate` | shorthand for `@hover:grow + @press:shrink` |
 
 **Color effects (BackgroundColor3):**
@@ -396,6 +398,20 @@ Effects come in **two independent channels** that can combine on a single node:
 Aliases: `lighter`, `brighten` = `lighten`; `darker`, `dim` = `darken`.
 
 Combinations run side-by-side on the same frame. For example `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` spawns four parallel Ripple springs: scale-spring and tint-spring with separate hover/press goals each. For color-only feedback (no scale), use just the tint tags: `Button / Quiet @press:darken`.
+
+### Exit animations (`@leave`)
+
+`@enter:*` plays once when the element appears. `@leave:*` is its exit counterpart: when an interaction would hide the element (a tab `@panel` switching away, or a `@show`/`@hide`/`@toggle` target), the plugin **plays the element out** (fade/pop) and only then hides it, instead of snapping `Visible = false`. A presence spring keeps the node mounted until the exit finishes; re-shows animate too.
+
+```txt
+Weapons Panel @panel:weapons @enter:fade @leave:fade
+Reward Popup  @hidden:reward @enter:pop  @leave:shrink
+```
+
+- Enter and leave are independent — `@enter:pop @leave:fade` is fine.
+- `@leave:fade` fades the layer's **own** fill; `@leave:pop` / `shrink` / `grow` use `UIScale`, which scales the **whole subtree** — so for a panel with content, prefer a scale effect (or combine enter/leave so the children move too).
+- `@leave` only does something on a layer an interaction hides (a `@panel` or a `@show`/`@hide`/`@toggle` target). On any other layer it is reported as a warning and ignored.
+- Needs `Animations -> Provider -> Ripple`; with animations off, hiding stays instant.
 
 ### Forcing AnchorPoint
 

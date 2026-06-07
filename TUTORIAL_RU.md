@@ -382,6 +382,8 @@ Icon / Gem @animate
 | `@press:shrink` | уменьшить при нажатии |
 | `@enter:pop` | «выпрыгивает» при появлении |
 | `@enter:fade` | плавно появляется |
+| `@leave:fade` | плавно исчезает при скрытии |
+| `@leave:pop` / `@leave:shrink` / `@leave:grow` | «схлопывается»/«разлетается» при скрытии |
 | `@animate` | шорткат для `@hover:grow + @press:shrink` |
 
 **Color-эффекты (изменение BackgroundColor3):**
@@ -396,6 +398,20 @@ Icon / Gem @animate
 Алиасы: `lighter`, `brighten` = `lighten`; `darker`, `dim` = `darken`.
 
 Сочетания работают одновременно на одном фрейме. Например `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` запустит четыре независимых Ripple-spring'и: scale-spring и tint-spring, каждая со своими hover и press целями. Если хочешь только цвет без скейла — пиши только tint-теги: `Button / Quiet @press:darken`.
+
+### Анимация ухода (`@leave`)
+
+`@enter:*` проигрывается один раз — когда элемент появляется. `@leave:*` — это парная анимация выхода: когда элемент должен скрыться по интеракции (переключение таба `@panel` или таргет `@show`/`@hide`/`@toggle`), плагин **доигрывает уход** (fade/pop) и только потом прячет, вместо резкого `Visible = false`. Под капотом — presence-пружина, которая держит элемент видимым, пока идёт анимация; повторный показ тоже анимируется.
+
+```txt
+Weapons Panel @panel:weapons @enter:fade @leave:fade
+Reward Popup  @hidden:reward @enter:pop  @leave:shrink
+```
+
+- Вход и выход независимы — `@enter:pop @leave:fade` нормально.
+- `@leave:fade` выцветает **собственную** заливку слоя; `@leave:pop` / `shrink` / `grow` используют `UIScale`, который масштабирует **всё поддерево** — поэтому для панели с контентом лучше брать scale-эффект (или комбинировать enter/leave, чтобы дети тоже двигались).
+- `@leave` срабатывает только на слое, который реально прячется интеракцией (`@panel` или таргет `@show`/`@hide`/`@toggle`). На любом другом слое уйдёт в Warnings и ничего не сделает.
+- Нужен `Animations -> Provider -> Ripple`; при выключенных анимациях скрытие остаётся мгновенным.
 
 ### Принудительный AnchorPoint
 

@@ -45,6 +45,10 @@ export type AnimationSpec = {
   pressTint?: TintEffect;
   enter?: AnimationEffect;
   enterTint?: TintEffect;
+  // Exit animation, played when the node is hidden by an interaction (tab
+  // switch, `@hide`/`@toggle`). Only meaningful on hideable nodes; the
+  // generators animate it via a presence spring instead of snapping Visible.
+  leave?: AnimationEffect;
 };
 
 // Set when a layer is tagged `@pressed`: it's an alternate "held down" visual

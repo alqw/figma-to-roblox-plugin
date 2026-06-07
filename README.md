@@ -155,7 +155,8 @@ Scale (drives `UIScale`):
 
 - `@hover:grow` / `@hover:shrink`
 - `@press:grow` / `@press:shrink`
-- `@enter:pop` / `@enter:fade`
+- `@enter:pop` / `@enter:fade` — entrance, plays when the layer appears
+- `@leave:fade` / `@leave:pop` / `@leave:shrink` / `@leave:grow` — exit, plays when an interaction hides the layer
 - `@animate` — shorthand for `@hover:grow + @press:shrink`
 
 Color (drives `BackgroundColor3`):
@@ -166,6 +167,20 @@ Color (drives `BackgroundColor3`):
 Aliases: `lighter`/`brighten` = `lighten`, `darker`/`dim` = `darken`. Strength is set by `Hover tint` / `Press tint` in the Animations panel (default 0.15 / 0.2 → 15 % / 20 % toward white or black).
 
 Scale and color effects combine on a single node — `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` spawns four independent Ripple springs that run simultaneously.
+
+### Exit animations (`@leave`)
+
+`@enter:*` plays once when the UI appears. `@leave:*` is its exit counterpart: when an interaction would hide the layer — a tab `@panel` switching away, or a `@show`/`@hide`/`@toggle` target — the plugin animates the layer out (fade/pop) and only then hides it, instead of snapping `Visible = false`. A presence spring keeps the node mounted until the exit finishes, and re-shows animate too.
+
+```txt
+Weapons Panel @panel:weapons @enter:fade @leave:fade
+Reward Popup  @hidden:reward @enter:pop  @leave:shrink
+```
+
+- Enter and leave are independent — `@enter:pop @leave:fade` is fine.
+- `@leave:fade` fades the layer's **own** fill; `@leave:pop` / `shrink` / `grow` use `UIScale`, which scales the **whole subtree** — so for a panel with content, prefer a scale effect (or combine enter/leave so the children move).
+- `@leave` only does something on a layer an interaction hides (a `@panel` or `@show`/`@hide`/`@toggle` target). On any other layer it's reported as a warning and ignored.
+- Needs `Animations -> Provider -> Ripple`; with animations off, hiding stays instant.
 
 `AnchorPoint` for the animated node defaults to `(0.5, 0.5)` so the scale grows from the center (toggle `Center AnchorPoint on animated` in the plugin to opt out). For non-default anchors, force one with `@anchor:center`, `@anchor:tl`, `@anchor:tr`, `@anchor:bl`, `@anchor:br`, `@anchor:t`, `@anchor:b`, `@anchor:l`, `@anchor:r` — this wins over both auto-center and Figma constraints, useful when the layer is inside Auto Layout (where Figma hides the Constraints panel).
 

@@ -323,17 +323,20 @@ function readAnchorOverride(name: string): { x: number; y: number } | undefined 
 
 function readAnimationSpec(name: string): AnimationSpec | undefined {
   const spec: AnimationSpec = {};
-  const pattern = /@(?:animate:)?(hover|press|enter):([a-z-]+)/gi;
+  const pattern = /@(?:animate:)?(hover|press|enter|leave):([a-z-]+)/gi;
   let match: RegExpExecArray | null;
 
   while ((match = pattern.exec(name)) !== null) {
-    const trigger = match[1].toLowerCase() as "hover" | "press" | "enter";
+    const trigger = match[1].toLowerCase() as "hover" | "press" | "enter" | "leave";
     const value = match[2].toLowerCase();
-    const tintEffect = normalizeTintEffect(value);
-    if (tintEffect) {
-      const tintKey = `${trigger}Tint` as "hoverTint" | "pressTint" | "enterTint";
-      spec[tintKey] = tintEffect;
-      continue;
+    // `leave` is the exit animation — scale/fade only, no tint channel.
+    if (trigger !== "leave") {
+      const tintEffect = normalizeTintEffect(value);
+      if (tintEffect) {
+        const tintKey = `${trigger}Tint` as "hoverTint" | "pressTint" | "enterTint";
+        spec[tintKey] = tintEffect;
+        continue;
+      }
     }
     const scaleEffect = normalizeAnimationEffect(value);
     if (scaleEffect) {
@@ -341,13 +344,16 @@ function readAnimationSpec(name: string): AnimationSpec | undefined {
     }
   }
 
-  const hasAnything = spec.hover || spec.press || spec.enter || spec.hoverTint || spec.pressTint || spec.enterTint;
+  const hasAnything =
+    spec.hover || spec.press || spec.enter || spec.leave || spec.hoverTint || spec.pressTint || spec.enterTint;
   if (/@animate\b/i.test(name) && !hasAnything) {
     spec.hover = "grow";
     spec.press = "shrink";
   }
 
-  return spec.hover || spec.press || spec.enter || spec.hoverTint || spec.pressTint || spec.enterTint ? spec : undefined;
+  return spec.hover || spec.press || spec.enter || spec.leave || spec.hoverTint || spec.pressTint || spec.enterTint
+    ? spec
+    : undefined;
 }
 
 function normalizeTintEffect(value: string): "lighten" | "darken" | undefined {
@@ -692,7 +698,7 @@ function registerAsset(node: SceneNode, context: ExtractContext, reason: AssetRe
 
 export function cleanNodeName(name: string): string {
   const cleaned = name
-    .replace(/\s*@(?:animate:)?(?:hover|press|enter):[a-z-]+/gi, "")
+    .replace(/\s*@(?:animate:)?(?:hover|press|enter|leave):[a-z-]+/gi, "")
     .replace(/\s*@animate\b/gi, "")
     .replace(/\s*@pressed(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-panel|tab|panel|show|hide|toggle|visible|hidden)(?:[:=][^\s@]+)?/gi, "")
