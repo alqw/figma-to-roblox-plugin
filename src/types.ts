@@ -203,6 +203,13 @@ export type ExportSettings = {
   target: "vide" | "react-roblox";
   includeScreenGui: boolean;
   includeStory: boolean;
+  // When true, the module returns `{ render = <Component>, mobileOnly = true }`
+  // instead of the bare component — for game frameworks that gate UI by device.
+  mobileOnly: boolean;
+  // Adds `ignoreGuiInset = <true|false>` to that return table (frameworks read
+  // it to set up the ScreenGui they mount into). `"off"` omits the field. Any
+  // non-`"off"` value also switches the return to the `{ render = … }` table.
+  ignoreGuiInset: "off" | "true" | "false";
   rootName: string;
   sizingMode: "offset" | "scale";
   rootSizing: "fill" | "design";

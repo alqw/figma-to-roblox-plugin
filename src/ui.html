@@ -354,6 +354,16 @@
               </div>
               <label class="check"><input name="includeScreenGui" type="checkbox" checked /> Wrap in ScreenGui</label>
               <label class="check"><input name="includeStory" type="checkbox" checked /> Generate .story.luau (Flipbook)</label>
+              <label class="check"><input name="mobileOnly" type="checkbox" /> Mobile-only module (<code style="margin-left:2px;">return { render = …, mobileOnly = true }</code>)</label>
+              <div class="field">
+                <label for="ignoreGuiInset">ignoreGuiInset (return field)</label>
+                <select id="ignoreGuiInset" name="ignoreGuiInset">
+                  <option value="off" selected>Don't add</option>
+                  <option value="false">ignoreGuiInset = false</option>
+                  <option value="true">ignoreGuiInset = true</option>
+                </select>
+                <span class="field-hint">Adds the field to the <code>{ render = … }</code> table (forces the table shape). A checkbox can't express omit/true/false, so this is a select.</span>
+              </div>
             </section>
 
             <details class="section">
@@ -823,6 +833,8 @@
           target: String(d.get("target") || "vide"),
           includeScreenGui: d.has("includeScreenGui"),
           includeStory: d.has("includeStory"),
+          mobileOnly: d.has("mobileOnly"),
+          ignoreGuiInset: String(d.get("ignoreGuiInset") || "off"),
           rootName: String(d.get("rootName") || "App").trim() || "App",
           sizingMode: String(d.get("sizingMode") || "scale"),
           rootSizing: String(d.get("rootSizing") || "fill"),

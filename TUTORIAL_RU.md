@@ -153,6 +153,36 @@ React Luau require path
 ReactRoblox require path
 ```
 
+### Return-таблица модуля (mobileOnly / ignoreGuiInset)
+
+По умолчанию Vide-модуль возвращает компонент напрямую — `return App` (React всегда возвращает `return { Component = App, mount = mount }`). Две опции в секции `Framework` добавляют метаданные, которые читает твой игровой фреймворк, и переключают Vide на таблицу `{ render = App, … }`:
+
+- **Mobile-only module** (галочка) → добавляет `mobileOnly = true`.
+- **ignoreGuiInset (return field)** (селект: *Don't add* / *false* / *true*) → добавляет `ignoreGuiInset = false|true`. Это селект, а не галочка, потому что у поля три состояния (не добавлять / явный `false` / явный `true`).
+
+```luau
+-- Vide, ignoreGuiInset = false
+return {
+    render = App,
+    ignoreGuiInset = false,
+}
+
+-- Vide, оба
+return {
+    render = App,
+    mobileOnly = true,
+    ignoreGuiInset = true,
+}
+
+-- React (к таблице { Component, mount } просто добавляются поля)
+return {
+    Component = App,
+    mount = mount,
+    mobileOnly = true,
+    ignoreGuiInset = false,
+}
+```
+
 ## 5. Story preview (Flipbook / Storyteller / Hoarcekat)
 
 В секции `Framework` включи:
@@ -167,7 +197,7 @@ Generate .story.luau (Flipbook): on
 App.story.luau
 ```
 
-Story-файл **самодостаточный**: внутри него уже лежит полная копия сгенерированного UI плюс тонкая обёртка `return function(target) ... end`. Никакого `require(script.Parent.App)` — клади его в любое место в Rojo-дереве, плагин-сторибук всё равно найдёт.
+Story-файл **самодостаточный**: внутри него лежит полная копия UI, сгенерированная **без `ScreenGui`** (как обычный Frame — превью-панель сторибука не может содержать `ScreenGui`), плюс тонкая обёртка `return function(target) ... end`. Никакого `require(script.Parent.App)` — клади его в любое место в Rojo-дереве. Поэтому в **основном модуле нет ветки `if props.storyMode`** — он генерируется один раз и остаётся чистым.
 
 Формат `function(target) -> cleanup` совместим с Flipbook, Storyteller и Hoarcekat (общая конвенция Roblox-сторибуков). Сами эти плагины сканируют ModuleScripts с `.story` в имени.
 
@@ -176,7 +206,7 @@ Story-файл **самодостаточный**: внутри него уже 
 ```luau
 return function(target: Instance)
     return vide.mount(function()
-        return App({ storyMode = true })
+        return App()
     end, target)
 end
 ```
@@ -188,14 +218,14 @@ end
 ```luau
 return function(target: Instance)
     local root = ReactRoblox.createRoot(target)
-    root:render(React.createElement(App, { storyMode = true }))
+    root:render(React.createElement(App))
     return function()
         root:unmount()
     end
 end
 ```
 
-Story использует `storyMode = true` чтобы App вернул внутренний Frame (без обёртки в `ScreenGui`), и сторибук рендерит его прямо в свой preview-frame.
+UI в story сгенерирован без `ScreenGui`, поэтому сторибук рендерит его прямо в свой preview-frame.
 
 ## 6. Правила названий слоев
 

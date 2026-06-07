@@ -59,7 +59,13 @@ figma.ui.onmessage = async (message: PluginMessage) => {
     const result = message.settings.target === "react-roblox" ? generateReactRoblox(document, message.settings) : generateVide(document, message.settings);
 
     if (message.settings.includeStory) {
-      const story = generateUiLabsStory(document, message.settings);
+      // The story embeds a Frame-rooted copy (no ScreenGui, no mobileOnly
+      // wrapper) so it can mount into the storybook's preview pane. Generate it
+      // against a throwaway warnings list so collect passes don't double-report.
+      const storySettings: ExportSettings = { ...message.settings, includeScreenGui: false, mobileOnly: false, ignoreGuiInset: "off" };
+      const storyDocument: UiDocument = { ...document, warnings: [] };
+      const storyBase = storySettings.target === "react-roblox" ? generateReactRoblox(storyDocument, storySettings) : generateVide(storyDocument, storySettings);
+      const story = generateUiLabsStory(document, message.settings, storyBase.code);
       result.storyCode = story.code;
       result.storyFileName = story.fileName;
     }

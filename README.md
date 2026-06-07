@@ -98,6 +98,36 @@ return React.createElement(GeneratedUi.Component)
 
 If your packages live somewhere else, edit `React Luau require path` and `ReactRoblox require path` in the plugin.
 
+## Module Return Shape
+
+By default the Vide module returns the component directly — `return App` (React always returns `return { Component = App, mount = mount }`). Two Framework-section options add metadata for game frameworks that read it, switching Vide to a `{ render = App, … }` table:
+
+- **Mobile-only module** (checkbox) → adds `mobileOnly = true`.
+- **ignoreGuiInset (return field)** (select: *Don't add* / *false* / *true*) → adds `ignoreGuiInset = false|true`. It's a select, not a checkbox, because the field has three states (omit / explicit `false` / explicit `true`).
+
+```luau
+-- Vide, ignoreGuiInset = false
+return {
+    render = App,
+    ignoreGuiInset = false,
+}
+
+-- Vide, both
+return {
+    render = App,
+    mobileOnly = true,
+    ignoreGuiInset = true,
+}
+
+-- React (the { Component, mount } table just gains the fields)
+return {
+    Component = App,
+    mount = mount,
+    mobileOnly = true,
+    ignoreGuiInset = false,
+}
+```
+
 ## Story Export
 
 With `Generate .story.luau` enabled, the plugin generates an extra file:
@@ -106,7 +136,7 @@ With `Generate .story.luau` enabled, the plugin generates an extra file:
 App.story.luau
 ```
 
-The story file is **self-contained** — it embeds a full copy of the generated UI plus a thin `return function(target) ... end` wrapper, so it works with [Flipbook](https://github.com/flipbook-labs/flipbook), [Storyteller](https://github.com/flipbook-labs/storyteller), or [Hoarcekat](https://github.com/Kampfkarren/hoarcekat) — the common Roblox storybook convention. Vide uses `vide.mount(component, target)` and returns its destroy function; React uses `ReactRoblox.createRoot(target):render(...)` and returns `root:unmount`. The story passes `storyMode = true` so the preview renders inside the storybook's preview frame even when the main module would wrap itself in a `ScreenGui`. No `require(script.Parent.App)` dependency — drop the file anywhere in the Rojo tree.
+The story file is **self-contained** — it embeds a full copy of the UI generated **without a `ScreenGui`** (so a storybook preview pane can host it) plus a thin `return function(target) ... end` wrapper, so it works with [Flipbook](https://github.com/flipbook-labs/flipbook), [Storyteller](https://github.com/flipbook-labs/storyteller), or [Hoarcekat](https://github.com/Kampfkarren/hoarcekat) — the common Roblox storybook convention. Vide uses `vide.mount(component, target)` and returns its destroy function; React uses `ReactRoblox.createRoot(target):render(...)` and returns `root:unmount`. Because the story embeds its own Frame-rooted UI, the **main module has no `props.storyMode` branch** — it stays clean. No `require(script.Parent.App)` dependency — drop the file anywhere in the Rojo tree.
 
 ## Asphalt Asset Export
 

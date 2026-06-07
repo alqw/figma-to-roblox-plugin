@@ -153,6 +153,36 @@ React Luau require path
 ReactRoblox require path
 ```
 
+### Module return table (mobileOnly / ignoreGuiInset)
+
+By default the Vide module returns the component directly — `return App` (React always returns `return { Component = App, mount = mount }`). Two `Framework`-section options add metadata your game framework reads, switching Vide to a `{ render = App, … }` table:
+
+- **Mobile-only module** (checkbox) → adds `mobileOnly = true`.
+- **ignoreGuiInset (return field)** (select: *Don't add* / *false* / *true*) → adds `ignoreGuiInset = false|true`. It's a select, not a checkbox, because the field has three states (omit / explicit `false` / explicit `true`).
+
+```luau
+-- Vide, ignoreGuiInset = false
+return {
+    render = App,
+    ignoreGuiInset = false,
+}
+
+-- Vide, both
+return {
+    render = App,
+    mobileOnly = true,
+    ignoreGuiInset = true,
+}
+
+-- React (the { Component, mount } table just gains the fields)
+return {
+    Component = App,
+    mount = mount,
+    mobileOnly = true,
+    ignoreGuiInset = false,
+}
+```
+
 ## 5. Story preview (Flipbook / Storyteller / Hoarcekat)
 
 In the `Framework` section enable:
@@ -167,7 +197,7 @@ After exporting, the plugin creates a second file:
 App.story.luau
 ```
 
-The story file is **self-contained**: it embeds a full copy of the generated UI plus a thin `return function(target) ... end` wrapper. No `require(script.Parent.App)` — drop it anywhere in your Rojo tree and your storybook plugin will still find it.
+The story file is **self-contained**: it embeds a full copy of the UI generated **without a `ScreenGui`** (as a plain Frame — a storybook preview pane can't host a `ScreenGui`), plus a thin `return function(target) ... end` wrapper. No `require(script.Parent.App)` — drop it anywhere in your Rojo tree. Because of this, the **main module has no `if props.storyMode` branch** — it's generated once and stays clean.
 
 The `function(target) -> cleanup` shape is the common Roblox storybook convention (Flipbook, Storyteller, Hoarcekat). All of those plugins scan ModuleScripts whose name contains `.story`.
 
@@ -176,7 +206,7 @@ For **Vide**:
 ```luau
 return function(target: Instance)
     return vide.mount(function()
-        return App({ storyMode = true })
+        return App()
     end, target)
 end
 ```
@@ -188,14 +218,14 @@ For **React Luau**:
 ```luau
 return function(target: Instance)
     local root = ReactRoblox.createRoot(target)
-    root:render(React.createElement(App, { storyMode = true }))
+    root:render(React.createElement(App))
     return function()
         root:unmount()
     end
 end
 ```
 
-The story passes `storyMode = true` so App returns its inner frame (without the surrounding `ScreenGui`) and the storybook renders it directly inside its own preview frame.
+The story's UI is generated without a `ScreenGui`, so the storybook renders it directly inside its own preview frame.
 
 ## 6. Layer Naming Rules
 

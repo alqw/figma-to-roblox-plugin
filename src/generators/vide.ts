@@ -130,6 +130,8 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   target: "vide",
   includeScreenGui: true,
   includeStory: true,
+  mobileOnly: false,
+  ignoreGuiInset: "off",
   rootName: "App",
   sizingMode: "scale",
   rootSizing: "fill",
@@ -267,10 +269,6 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   }
 
   if (settings.includeScreenGui) {
-    lines.push(indent(1, "if props.storyMode then"));
-    lines.push(...renderStoryRoot(document, settings, animationPlans, interactionPlans, pressPlans, 2));
-    lines.push(indent(1, "end"));
-    lines.push("");
     lines.push(indent(1, `return create "ScreenGui" {`));
     lines.push(indent(2, `Name = ${luaString(document.name)},`));
     lines.push(indent(2, "ResetOnSpawn = false,"));
@@ -332,7 +330,7 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
 
   lines.push("end");
   lines.push("");
-  lines.push(`return ${rootFunctionName}`);
+  lines.push(...renderModuleReturn(rootFunctionName, settings));
 
   return {
     code: lines.join("\n"),
@@ -341,10 +339,34 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   };
 }
 
+// The module's trailing return. Default: the bare component. When any framework
+// metadata field is enabled (`mobileOnly`, `ignoreGuiInset`), a
+// `{ render = <Component>, … }` table for game frameworks that consume it.
+function renderModuleReturn(rootFunctionName: string, settings: NormalizedSettings): string[] {
+  const fields = moduleMetadataFields(settings);
+  if (fields.length === 0) {
+    return [`return ${rootFunctionName}`];
+  }
+  return ["return {", indent(1, `render = ${rootFunctionName},`), ...fields.map((field) => indent(1, field)), "}"];
+}
+
+function moduleMetadataFields(settings: NormalizedSettings): string[] {
+  const fields: string[] = [];
+  if (settings.mobileOnly) {
+    fields.push("mobileOnly = true,");
+  }
+  if (settings.ignoreGuiInset === "true" || settings.ignoreGuiInset === "false") {
+    fields.push(`ignoreGuiInset = ${settings.ignoreGuiInset},`);
+  }
+  return fields;
+}
+
 function normalizeSettings(settings: ExportSettings): NormalizedSettings {
   return {
     ...DEFAULT_SETTINGS,
     ...settings,
+    mobileOnly: settings.mobileOnly === true,
+    ignoreGuiInset: settings.ignoreGuiInset === "true" ? "true" : settings.ignoreGuiInset === "false" ? "false" : "off",
     minSizeScale: clampNumber(settings.minSizeScale, 0.05, 10, DEFAULT_SETTINGS.minSizeScale),
     maxSizeScale: clampNumber(settings.maxSizeScale, 0.05, 20, DEFAULT_SETTINGS.maxSizeScale),
     minTextSize: Math.max(1, Math.round(settings.minTextSize || DEFAULT_SETTINGS.minTextSize)),
@@ -374,50 +396,6 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
     rippleRequirePath: settings.rippleRequirePath || DEFAULT_SETTINGS.rippleRequirePath,
     videRippleRequirePath: settings.videRippleRequirePath || DEFAULT_SETTINGS.videRippleRequirePath,
   };
-}
-
-function renderStoryRoot(
-  document: UiDocument,
-  settings: NormalizedSettings,
-  animationPlans: Map<string, AnimationPlan>,
-  interactionPlans: InteractionPlans,
-  pressPlans: PressPlans,
-  level: number,
-): string[] {
-  const lines: string[] = [];
-
-  lines.push(indent(level, `return create "Frame" {`));
-  lines.push(indent(level + 1, `Name = ${luaString(`${document.name} StoryRoot`)},`));
-  lines.push(indent(level + 1, "BackgroundTransparency = 1,"));
-  lines.push(indent(level + 1, "Size = UDim2.fromScale(1, 1),"));
-  lines.push(indent(level + 1, "ClipsDescendants = true,"));
-  lines.push("");
-
-  document.nodes.forEach((node, index) => {
-    lines.push(
-      ...renderNode(
-        node,
-        level + 1,
-        {
-          parentHasLayout: false,
-          parentWidth: document.width,
-          parentHeight: document.height,
-          isRoot: document.nodes.length === 1 && settings.rootSizing === "fill",
-          isStoryMode: true,
-        },
-        settings,
-        animationPlans,
-        interactionPlans,
-        pressPlans,
-      ),
-    );
-    if (index !== document.nodes.length - 1) {
-      lines.push("");
-    }
-  });
-
-  lines.push(indent(level, "}"));
-  return lines;
 }
 
 function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings, skip: Set<string>): Map<string, AnimationPlan> {

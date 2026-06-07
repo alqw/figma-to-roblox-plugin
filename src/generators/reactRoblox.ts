@@ -149,6 +149,8 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   target: "react-roblox",
   includeScreenGui: true,
   includeStory: true,
+  mobileOnly: false,
+  ignoreGuiInset: "off",
   rootName: "App",
   sizingMode: "scale",
   rootSizing: "fill",
@@ -277,10 +279,6 @@ export function generateReactRoblox(document: UiDocument, rawSettings: ExportSet
   }
 
   if (settings.includeScreenGui) {
-    lines.push(indent(1, "if props.storyMode then"));
-    lines.push(...renderStoryRoot(document, settings, animationPlans, interactionPlans, pressPlans, customScrollbarPlans, customRefs, 2));
-    lines.push(indent(1, "end"));
-    lines.push("");
     lines.push(indent(1, "return e(\"ScreenGui\", {"));
     lines.push(indent(2, `Name = ${luaString(document.name)},`));
     lines.push(indent(2, "ResetOnSpawn = false,"));
@@ -366,6 +364,12 @@ export function generateReactRoblox(document: UiDocument, rawSettings: ExportSet
   lines.push("return {");
   lines.push(indent(1, `Component = ${componentName},`));
   lines.push(indent(1, "mount = mount,"));
+  if (settings.mobileOnly) {
+    lines.push(indent(1, "mobileOnly = true,"));
+  }
+  if (settings.ignoreGuiInset === "true" || settings.ignoreGuiInset === "false") {
+    lines.push(indent(1, `ignoreGuiInset = ${settings.ignoreGuiInset},`));
+  }
   lines.push("}");
 
   return {
@@ -379,6 +383,8 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
   return {
     ...DEFAULT_SETTINGS,
     ...settings,
+    mobileOnly: settings.mobileOnly === true,
+    ignoreGuiInset: settings.ignoreGuiInset === "true" ? "true" : settings.ignoreGuiInset === "false" ? "false" : "off",
     minSizeScale: clampNumber(settings.minSizeScale, 0.05, 10, DEFAULT_SETTINGS.minSizeScale),
     maxSizeScale: clampNumber(settings.maxSizeScale, 0.05, 20, DEFAULT_SETTINGS.maxSizeScale),
     minTextSize: Math.max(1, Math.round(settings.minTextSize || DEFAULT_SETTINGS.minTextSize)),
@@ -408,51 +414,6 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
     rippleRequirePath: settings.rippleRequirePath || DEFAULT_SETTINGS.rippleRequirePath,
     videRippleRequirePath: settings.videRippleRequirePath || DEFAULT_SETTINGS.videRippleRequirePath,
   };
-}
-
-function renderStoryRoot(
-  document: UiDocument,
-  settings: NormalizedSettings,
-  animationPlans: Map<string, AnimationPlan>,
-  interactionPlans: InteractionPlans,
-  pressPlans: PressPlans,
-  customScrollbarPlans: CustomScrollbarPlan[],
-  customRefs: Map<string, string>,
-  level: number,
-): string[] {
-  const lines: string[] = [];
-
-  lines.push(indent(level, "return e(\"Frame\", {"));
-  lines.push(indent(level + 1, `Name = ${luaString(`${document.name} StoryRoot`)},`));
-  lines.push(indent(level + 1, "BackgroundTransparency = 1,"));
-  lines.push(indent(level + 1, "Size = UDim2.fromScale(1, 1),"));
-  lines.push(indent(level + 1, "ClipsDescendants = true,"));
-  lines.push(indent(level, "}, {"));
-
-  document.nodes.forEach((node) => {
-    lines.push(
-      ...renderChildElement(
-        node,
-        level + 1,
-        {
-          parentHasLayout: false,
-          parentWidth: document.width,
-          parentHeight: document.height,
-          isRoot: document.nodes.length === 1 && settings.rootSizing === "fill",
-          isStoryMode: true,
-        },
-        settings,
-        animationPlans,
-        interactionPlans,
-        customScrollbarPlans,
-        customRefs,
-        pressPlans,
-      ),
-    );
-  });
-
-  lines.push(indent(level, "})"));
-  return lines;
 }
 
 // Builds an animated show/hide for every `@leave` node that an interaction
