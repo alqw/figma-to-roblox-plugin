@@ -555,6 +555,16 @@
                   <p>Scale and tint effects combine — <code>Button @hover:grow @hover:lighten @press:shrink @press:darken</code> animates both at once.</p>
                 </div>
                 <div>
+                  <h3>Pressed states (swap)</h3>
+                  <p>Stack a "held down" look over a normal button in the same spot and tag the overlay <code>@pressed</code>. It appears while the button is held and hides on release. The driving button is found automatically: the parent if it's a button, else the sibling with the matching base name (<code>SprintButton</code> ← <code>SprintButtonPressed</code>), else the nearest sibling button.</p>
+                  <div class="help-grid">
+                    <code>@pressed</code><span>swap instantly via <code>Visible</code></span>
+                    <code>@pressed:smooth</code><span>cross-fade in via a spring</span>
+                    <code>@pressed:instant</code><span>instant swap (explicit)</span>
+                  </div>
+                  <p>It's a true swap — while held, the base hides its own visual (it stays interactive, only its transparency is driven) and the overlay shows, so it works for transparent buttons too. <code>:smooth</code> cross-fades the two. Make each of the normal and pressed a self-contained single layer (a Frame/Image, not a button with a separate visible label child) and keep the pressed overlay above the base. <code>:smooth</code> needs Ripple animations enabled — with animations off it falls back to instant.</p>
+                </div>
+                <div>
                   <h3>Tabs</h3>
                   <p><code>@tab:&lt;value&gt;</code> on a button, <code>@panel:&lt;value&gt;</code> on the matching panel. Use <code>@tab:&lt;group&gt;:&lt;value&gt;</code> for multiple independent groups.</p>
                   <div class="help-grid">

@@ -423,6 +423,38 @@ Nine positions are supported:
 
 This tag **overrides** both Figma constraints and the auto-center default for animated nodes. Use it when you need a non-standard anchor (e.g. a panel that opens from a corner).
 
+### Pressed states: a custom look while held
+
+To give a button a separate "held down" look, draw it as a second layer **in the same spot** above the normal one and tag it `@pressed`. While the button is held that layer shows; on release the normal one returns.
+
+```txt
+HUD
+  SprintButton
+  SprintButtonPressed @pressed
+```
+
+The driving button is found automatically, in this order:
+
+1. the **parent**, if the `@pressed` layer is nested inside a button;
+2. the **sibling with the matching base name** — `SprintButtonPressed` pairs with `SprintButton` (a trailing `Pressed` / `Down` / `Held` / `Active` / `Selected` is stripped to find the base);
+3. the **nearest sibling button**.
+
+The transition is set by a modifier:
+
+```txt
+SprintButtonPressed @pressed           -- instant swap via Visible (default)
+SprintButtonPressed @pressed:instant   -- instant swap (explicit)
+SprintButtonPressed @pressed:smooth    -- cross-fade in via a Ripple spring
+```
+
+Notes:
+
+- It's a **true swap**: while held, the base hides its own visual and the overlay shows — so it works for **transparent / semi-transparent buttons** (you never see both at once). The base is not hidden via `Visible` (that would drop the press); it stays interactive and only its transparency is driven. `:smooth` cross-fades the two.
+- Only each layer's **own** visual is hidden/faded, so make the normal and pressed each a self-contained single layer (a `Frame`/`Image`/`ImageButton`, **not** a button with a separate visible label child). Keep the pressed overlay **above** the base in z-order.
+- The swap is wired to the button's `GuiState` and **merged into one handler** with its hover/press animation, so it works alongside `@hover` / `@press` and auto-animation.
+- The tag is opt-in per layer — nothing else in the design is touched. An unpaired `@pressed` goes to Warnings and stays a normal layer.
+- `:smooth` needs Ripple enabled; with `Animations -> Provider -> None` it falls back to instant.
+
 For Vide, the plugin generates `UIScale` and a Ripple spring through Vide bindings:
 
 ```luau
@@ -702,6 +734,10 @@ For React Luau export, check:
 @pkg/ReactRoblox
 @pkg/Ripple
 ```
+
+### A `@pressed` Layer Does Not Appear Or Pair Up
+
+Check the `Warnings` tab — "no paired button nearby" means the plugin found no button to drive the swap. Fix it by nesting the `@pressed` layer inside the button, naming it after the base button with a trailing `Pressed` (`SprintButton` → `SprintButtonPressed`), or keeping at least one button node next to it. The `@pressed` layer itself should be a `Frame`/`Image`, not its own button.
 
 ### Story does not appear in storybook
 

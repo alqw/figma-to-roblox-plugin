@@ -47,6 +47,15 @@ export type AnimationSpec = {
   enterTint?: TintEffect;
 };
 
+// Set when a layer is tagged `@pressed`: it's an alternate "held down" visual
+// stacked over a normal button in the same spot. Which button drives it is
+// resolved in the generators (parent button → sibling with the matching base
+// name → nearest sibling button). `instant` toggles `Visible`; `smooth`
+// cross-fades the variant in via a Ripple spring.
+export type PressedStateValue = {
+  transition: "smooth" | "instant";
+};
+
 export type TabInteraction = {
   type: "tab";
   role: "button" | "panel";
@@ -163,6 +172,7 @@ export type UiNode = {
   sizingHorizontal?: LayoutSizing;
   sizingVertical?: LayoutSizing;
   animation?: AnimationSpec;
+  pressedState?: PressedStateValue;
   interactions: UiInteraction[];
   scroll?: ScrollValue;
   scrollbar?: ScrollbarValue;

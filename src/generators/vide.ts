@@ -1,6 +1,7 @@
 import type {
   AnimationEffect,
   AssetRef,
+  ConversionWarning,
   ExportResult,
   ExportSettings,
   FigmaConstraintValue,
@@ -48,6 +49,13 @@ type AnimationPlan = {
   pressScale: number;
   hasInteraction: boolean;
   enterEffect?: AnimationEffect;
+  // Press-state host hiding: the base layer hides its OWN visual while held so a
+  // (possibly transparent) pressed overlay is a true swap, not a stack drawn on
+  // top. The node stays Visible + Active so it keeps receiving the press —
+  // we only drive its transparency. instant → step via the boolean source;
+  // smooth → fade out via `1 - spring`.
+  pressHideSource?: string;
+  pressHideFadeGetter?: string;
 };
 
 type TabGroupPlan = {
@@ -67,6 +75,24 @@ type VisibilityPlan = {
 type InteractionPlans = {
   tabs: Map<string, TabGroupPlan>;
   visibility: Map<string, VisibilityPlan>;
+};
+
+// A `@pressed` variant swap. The host button drives state via its GuiState;
+// the variant layer(s) bind their visibility (instant) or transparency (smooth)
+// to it. `instant` → `sourceName` is a `source(false)`. `smooth` → `getterName`
+// + `springName` are a `useSpring(0)`.
+type PressStatePlan = {
+  hostNodeId: string;
+  transition: "smooth" | "instant";
+  sourceName?: string;
+  getterName?: string;
+  springName?: string;
+  variantNodeIds: string[];
+};
+
+type PressPlans = {
+  hosts: Map<string, PressStatePlan>;
+  variants: Map<string, PressStatePlan>;
 };
 
 type CustomScrollbarTrack = {
@@ -130,11 +156,15 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   const settings = normalizeSettings(rawSettings);
   const animationPlans = collectAnimationPlans(document.nodes, settings);
   const interactionPlans = collectInteractionPlans(document.nodes);
+  const pressPlans = collectPressStatePlans(document.nodes, settings, document.warnings);
   const hasInteractions = hasInteractionPlans(interactionPlans);
   const hasCustomScrollbars = hasCustomScrollbarNodes(document.nodes);
   const usesAutoScale = settings.autoScaleToDesign && document.width > 0 && document.height > 0;
+  const hasPressStates = pressPlans.hosts.size > 0;
+  const usesRipple = animationPlans.size > 0 || hasSmoothPress(pressPlans);
   const needsActions = hasInteractions || hasCustomScrollbars || usesAutoScale;
-  const needsSource = hasInteractions || usesAutoScale;
+  const needsChanged = animationPlans.size > 0 || hasPressStates;
+  const needsSource = hasInteractions || usesAutoScale || hasInstantPress(pressPlans);
   const rootFunctionName = sanitizeIdentifier(settings.rootName || document.name || "App");
   const lines: string[] = [];
 
@@ -158,8 +188,10 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   if (needsSource) {
     lines.push("local source = vide.source");
   }
-  if (animationPlans.size > 0) {
+  if (needsChanged) {
     lines.push("local changed = vide.changed");
+  }
+  if (usesRipple) {
     lines.push(`local ripple = ${requireExpression(settings.rippleRequirePath)}`);
     lines.push(`local videRipple = ${requireExpression(settings.videRippleRequirePath)}`);
     lines.push("local useSpring = videRipple.useSpring");
@@ -176,7 +208,7 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
     lines.push(...renderCustomScrollbarHelpers());
     lines.push("");
   }
-  if (animationPlans.size > 0) {
+  if (usesRipple) {
     lines.push(...renderAnimationHelpers());
     lines.push("");
   }
@@ -198,10 +230,14 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
     lines.push(...renderAnimationLocals(animationPlans, 1));
     lines.push("");
   }
+  if (hasPressStates) {
+    lines.push(...renderPressStateLocals(pressPlans.hosts, 1));
+    lines.push("");
+  }
 
   if (settings.includeScreenGui) {
     lines.push(indent(1, "if props.storyMode then"));
-    lines.push(...renderStoryRoot(document, settings, animationPlans, interactionPlans, 2));
+    lines.push(...renderStoryRoot(document, settings, animationPlans, interactionPlans, pressPlans, 2));
     lines.push(indent(1, "end"));
     lines.push("");
     lines.push(indent(1, `return create "ScreenGui" {`));
@@ -223,6 +259,7 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
           settings,
           animationPlans,
           interactionPlans,
+          pressPlans,
         ),
       );
       if (index !== document.nodes.length - 1) {
@@ -231,7 +268,7 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
     });
     lines.push(indent(1, "}"));
   } else if (document.nodes.length === 1) {
-    lines.push(...renderReturnNode(document.nodes[0], 1, settings, document, animationPlans, interactionPlans));
+    lines.push(...renderReturnNode(document.nodes[0], 1, settings, document, animationPlans, interactionPlans, pressPlans));
   } else {
     lines.push(indent(1, `return create "Frame" {`));
     lines.push(indent(2, `Name = ${luaString(document.name)},`));
@@ -252,6 +289,7 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
           settings,
           animationPlans,
           interactionPlans,
+          pressPlans,
         ),
       );
       if (index !== document.nodes.length - 1) {
@@ -312,6 +350,7 @@ function renderStoryRoot(
   settings: NormalizedSettings,
   animationPlans: Map<string, AnimationPlan>,
   interactionPlans: InteractionPlans,
+  pressPlans: PressPlans,
   level: number,
 ): string[] {
   const lines: string[] = [];
@@ -338,6 +377,7 @@ function renderStoryRoot(
         settings,
         animationPlans,
         interactionPlans,
+        pressPlans,
       ),
     );
     if (index !== document.nodes.length - 1) {
@@ -480,6 +520,180 @@ function collectInteractionPlans(nodes: UiNode[]): InteractionPlans {
 
 function hasInteractionPlans(plans: InteractionPlans): boolean {
   return plans.tabs.size > 0 || plans.visibility.size > 0;
+}
+
+// Resolves every `@pressed` variant to the button whose GuiState drives it and
+// builds one plan per host. Springs need Ripple, so smooth degrades to instant
+// when animations are off. Unpaired variants get a warning and are left alone.
+function collectPressStatePlans(nodes: UiNode[], settings: NormalizedSettings, warnings: ConversionWarning[]): PressPlans {
+  const hosts = new Map<string, PressStatePlan>();
+  const variants = new Map<string, PressStatePlan>();
+  let index = 1;
+
+  const visit = (node: UiNode, parent: UiNode | undefined) => {
+    node.children.forEach((child) => visit(child, node));
+
+    if (!node.pressedState) {
+      return;
+    }
+
+    const host = resolvePressHost(node, parent);
+    if (!host) {
+      warnings.push({
+        nodeId: node.id,
+        nodeName: node.name,
+        message: `@pressed layer "${node.name}" has no paired button nearby; it was left as a normal layer.`,
+      });
+      return;
+    }
+
+    const transition = node.pressedState.transition === "smooth" && settings.animationProvider !== "none" ? "smooth" : "instant";
+
+    let plan = hosts.get(host.id);
+    if (!plan) {
+      const base = `${lowerFirst(sanitizeIdentifier(host.name || "button"))}Pressed${index}`;
+      index += 1;
+      plan = {
+        hostNodeId: host.id,
+        transition,
+        sourceName: transition === "instant" ? base : undefined,
+        getterName: transition === "smooth" ? `${base}Fade` : undefined,
+        springName: transition === "smooth" ? `${base}FadeSpring` : undefined,
+        variantNodeIds: [],
+      };
+      hosts.set(host.id, plan);
+    }
+
+    plan.variantNodeIds.push(node.id);
+    variants.set(node.id, plan);
+  };
+
+  nodes.forEach((node) => visit(node, undefined));
+  return { hosts, variants };
+}
+
+// Pairing priority: the parent if it's a button (nested overlay) → a sibling
+// whose name matches the variant's base name (SprintButton ← SprintButtonPressed)
+// → the nearest sibling button.
+function resolvePressHost(variant: UiNode, parent: UiNode | undefined): UiNode | undefined {
+  if (!parent) {
+    return undefined;
+  }
+
+  if (isButtonKind(parent)) {
+    return parent;
+  }
+
+  const siblings = parent.children.filter((child) => child.id !== variant.id);
+  const base = pressBaseName(variant.name);
+  const byName = base.length > 0 ? siblings.find((sibling) => normalizedName(sibling.name) === base) : undefined;
+  if (byName) {
+    return byName;
+  }
+
+  return siblings.find(isButtonKind);
+}
+
+function isButtonKind(node: UiNode): boolean {
+  return node.kind === "button" || node.kind === "image-button";
+}
+
+function normalizedName(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+// Strips a trailing state word so a variant pairs with its base sibling.
+function pressBaseName(name: string): string {
+  return normalizedName(name).replace(/(pressed|down|held|active|selected|press)$/, "");
+}
+
+function hasSmoothPress(plans: PressPlans): boolean {
+  for (const plan of plans.hosts.values()) {
+    if (plan.transition === "smooth") {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasInstantPress(plans: PressPlans): boolean {
+  for (const plan of plans.hosts.values()) {
+    if (plan.transition === "instant") {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A no-op plan that carries only a press-state transparency hook. Used when a
+// host/variant node has no animation of its own.
+function emptyPressPlan(nodeId: string): AnimationPlan {
+  return {
+    nodeId,
+    getterName: "",
+    springName: "",
+    hoverTintGoal: 0,
+    pressTintGoal: 0,
+    hasScale: false,
+    hasTint: false,
+    initialScale: 1,
+    restScale: 1,
+    hoverScale: 1,
+    pressScale: 1,
+    hasInteraction: false,
+  };
+}
+
+// Smooth variants reuse the fade-transparency plumbing: hand the visual
+// renderers a plan carrying the press spring's getter as `fadeGetterName`.
+function withPressFade(plan: AnimationPlan | undefined, variant: PressStatePlan | undefined): AnimationPlan | undefined {
+  if (!variant || variant.transition !== "smooth" || !variant.getterName) {
+    return plan;
+  }
+  return { ...(plan ?? emptyPressPlan(variant.hostNodeId)), fadeGetterName: variant.getterName };
+}
+
+// The host hides its own visual while held (transparency, not Visible — so it
+// keeps the press). instant → step off the boolean source; smooth → fade out
+// against `1 - spring`, the mirror of the variant's fade-in.
+function withPressHide(plan: AnimationPlan | undefined, host: PressStatePlan | undefined): AnimationPlan | undefined {
+  if (!host) {
+    return plan;
+  }
+  const base = plan ?? emptyPressPlan(host.hostNodeId);
+  if (host.transition === "smooth" && host.getterName) {
+    return { ...base, pressHideFadeGetter: host.getterName };
+  }
+  if (host.sourceName) {
+    return { ...base, pressHideSource: host.sourceName };
+  }
+  return base;
+}
+
+function pressSetLines(plan: PressStatePlan, level: number, pressed: boolean): string[] {
+  if (plan.transition === "smooth" && plan.springName) {
+    return [indent(level, `${plan.springName}:setGoal(${pressed ? "1" : "0"})`)];
+  }
+
+  if (plan.sourceName) {
+    return [indent(level, `${plan.sourceName}(${pressed ? "true" : "false"})`)];
+  }
+
+  return [];
+}
+
+function renderPressStateLocals(hosts: Map<string, PressStatePlan>, level: number): string[] {
+  const lines: string[] = [];
+
+  hosts.forEach((plan) => {
+    if (plan.transition === "smooth" && plan.getterName && plan.springName) {
+      lines.push(indent(level, `local ${plan.getterName}, ${plan.springName} = useSpring(0, springConfig)`));
+    } else if (plan.sourceName) {
+      lines.push(indent(level, `local ${plan.sourceName} = source(false)`));
+    }
+  });
+
+  return lines;
 }
 
 function hasCustomScrollbarNodes(nodes: UiNode[]): boolean {
@@ -834,6 +1048,7 @@ function renderReturnNode(
   document: UiDocument,
   animationPlans: Map<string, AnimationPlan>,
   interactionPlans: InteractionPlans,
+  pressPlans: PressPlans,
 ): string[] {
   const lines = [indent(level, "return ")];
   const rendered = renderNode(
@@ -848,6 +1063,7 @@ function renderReturnNode(
     settings,
     animationPlans,
     interactionPlans,
+    pressPlans,
   );
   rendered[0] = rendered[0].trimStart();
   rendered[rendered.length - 1] = rendered[rendered.length - 1].replace(/,$/, "");
@@ -863,22 +1079,25 @@ function renderNode(
   settings: NormalizedSettings,
   animationPlans: Map<string, AnimationPlan>,
   interactionPlans: InteractionPlans,
+  pressPlans: PressPlans,
 ): string[] {
   const customScrollbars = getCustomScrollbarTracks(node);
   if (node.kind === "scrolling-frame" && customScrollbars.length > 0) {
-    return renderCustomScrollingFrame(node, customScrollbars, level, context, settings, animationPlans, interactionPlans);
+    return renderCustomScrollingFrame(node, customScrollbars, level, context, settings, animationPlans, interactionPlans, pressPlans);
   }
 
   const lines: string[] = [];
   const className = getRobloxClass(node);
-  const animationPlan = animationPlans.get(node.id);
+  const pressHostPlan = pressPlans.hosts.get(node.id);
+  const pressVariantPlan = pressPlans.variants.get(node.id);
+  const animationPlan = withPressHide(withPressFade(animationPlans.get(node.id), pressVariantPlan), pressHostPlan);
 
   lines.push(indent(level, `create "${className}" {`));
   lines.push(indent(level + 1, `Name = ${luaString(node.name)},`));
-  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans));
+  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans, pressVariantPlan));
   lines.push(...renderCommonVisuals(node, level + 1, settings, animationPlan));
   lines.push(...renderClassProperties(node, level + 1, settings, animationPlan));
-  lines.push(...renderAnimationEvents(node, level + 1, animationPlan));
+  lines.push(...renderAnimationEvents(node, level + 1, animationPlan, pressHostPlan));
   lines.push(...renderInteractionEvents(node, level + 1, interactionPlans));
   lines.push(...renderModifiers(node, level + 1, context, settings, animationPlan));
 
@@ -897,6 +1116,7 @@ function renderNode(
         settings,
         animationPlans,
         interactionPlans,
+        pressPlans,
       ),
     );
   });
@@ -913,6 +1133,7 @@ function renderCustomScrollingFrame(
   settings: NormalizedSettings,
   animationPlans: Map<string, AnimationPlan>,
   interactionPlans: InteractionPlans,
+  pressPlans: PressPlans,
 ): string[] {
   const lines: string[] = [];
   const scrollerName = generatedScrollerName(node);
@@ -920,7 +1141,7 @@ function renderCustomScrollingFrame(
 
   lines.push(indent(level, `create "Frame" {`));
   lines.push(indent(level + 1, `Name = ${luaString(node.name)},`));
-  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans));
+  lines.push(...renderGeometry(node, level + 1, context, settings, interactionPlans, pressPlans.variants.get(node.id)));
   lines.push(indent(level + 1, "BackgroundTransparency = 1,"));
   scrollbars.forEach((scrollbar) => {
     lines.push(indent(level + 1, `customScrollbar(${luaString(scrollerName)}, ${luaString(scrollbar.track.name)}, ${luaString(scrollbar.thumb?.name || "")}, ${luaString(scrollbar.axis)}),`));
@@ -935,7 +1156,7 @@ function renderCustomScrollingFrame(
   lines.push(indent(level + 2, "ClipsDescendants = true,"));
   lines.push(...renderCommonVisuals(node, level + 2, settings, animationPlans.get(node.id)));
   lines.push(...renderScrollingFrameProperties(node, level + 2, true));
-  lines.push(...renderAnimationEvents(node, level + 2, animationPlans.get(node.id)));
+  lines.push(...renderAnimationEvents(node, level + 2, animationPlans.get(node.id), pressPlans.hosts.get(node.id)));
   lines.push(...renderInteractionEvents(node, level + 2, interactionPlans));
   lines.push(...renderModifiers(node, level + 2, context, settings, animationPlans.get(node.id)));
 
@@ -954,6 +1175,7 @@ function renderCustomScrollingFrame(
         settings,
         animationPlans,
         interactionPlans,
+        pressPlans,
       ),
     );
   });
@@ -975,6 +1197,7 @@ function renderCustomScrollingFrame(
         settings,
         animationPlans,
         interactionPlans,
+        pressPlans,
       ),
     );
   });
@@ -1041,6 +1264,7 @@ function renderGeometry(
   context: RenderContext,
   settings: NormalizedSettings,
   interactionPlans: InteractionPlans,
+  pressVariantPlan: PressStatePlan | undefined,
 ): string[] {
   const lines: string[] = [];
   const anchor = getAnchor(node, settings, context);
@@ -1068,7 +1292,15 @@ function renderGeometry(
   lines.push(indent(level, `LayoutOrder = ${node.zIndex},`));
   lines.push(indent(level, `ZIndex = ${Math.max(1, node.zIndex)},`));
 
-  if (visibilityExpression) {
+  // A `@pressed` variant's visibility is owned by its host: instant binds
+  // `Visible` to the host's boolean source; smooth keeps it visible and fades
+  // transparency instead (handled via withPressFade). Either overrides the
+  // layer's Figma visibility and any tab/show-hide binding.
+  if (pressVariantPlan && pressVariantPlan.transition === "instant" && pressVariantPlan.sourceName) {
+    lines.push(indent(level, `Visible = function() return ${pressVariantPlan.sourceName}() end,`));
+  } else if (pressVariantPlan && pressVariantPlan.transition === "smooth") {
+    lines.push(indent(level, "Visible = true,"));
+  } else if (visibilityExpression) {
     lines.push(indent(level, `Visible = ${visibilityExpression},`));
   } else if (!node.visible) {
     lines.push(indent(level, "Visible = false,"));
@@ -1256,8 +1488,17 @@ function renderScrollingFrameProperties(node: UiNode, level: number, hideScrollb
   ];
 }
 
-function renderAnimationEvents(node: UiNode, level: number, animationPlan: AnimationPlan | undefined): string[] {
-  if (!animationPlan?.hasInteraction) {
+// One GuiState listener drives both the node's own hover/press animation and,
+// when this node is a `@pressed` host, the variant swap — React can only carry
+// a single GuiState handler, so Vide mirrors that shape for parity.
+function renderAnimationEvents(
+  node: UiNode,
+  level: number,
+  animationPlan: AnimationPlan | undefined,
+  pressHostPlan: PressStatePlan | undefined,
+): string[] {
+  const animates = Boolean(animationPlan?.hasInteraction);
+  if (!animates && !pressHostPlan) {
     return [];
   }
 
@@ -1266,30 +1507,39 @@ function renderAnimationEvents(node: UiNode, level: number, animationPlan: Anima
     lines.push(indent(level, "Active = true,"));
   }
 
-  const scaleSpring = animationPlan.hasScale ? animationPlan.springName : undefined;
-  const tintSpring = animationPlan.hasTint ? animationPlan.tintSpringName : undefined;
+  const scaleSpring = animates && animationPlan!.hasScale ? animationPlan!.springName : undefined;
+  const tintSpring = animates && animationPlan!.hasTint ? animationPlan!.tintSpringName : undefined;
 
   lines.push(indent(level, `changed("GuiState", function(state)`));
   lines.push(indent(level + 1, `if state == Enum.GuiState.Press then`));
   if (scaleSpring) {
-    lines.push(indent(level + 2, `${scaleSpring}:setGoal(${round(animationPlan.pressScale, 3)})`));
+    lines.push(indent(level + 2, `${scaleSpring}:setGoal(${round(animationPlan!.pressScale, 3)})`));
   }
   if (tintSpring) {
-    lines.push(indent(level + 2, `${tintSpring}:setGoal(${round(animationPlan.pressTintGoal, 3)})`));
+    lines.push(indent(level + 2, `${tintSpring}:setGoal(${round(animationPlan!.pressTintGoal, 3)})`));
+  }
+  if (pressHostPlan) {
+    lines.push(...pressSetLines(pressHostPlan, level + 2, true));
   }
   lines.push(indent(level + 1, `elseif state == Enum.GuiState.Hover then`));
   if (scaleSpring) {
-    lines.push(indent(level + 2, `${scaleSpring}:setGoal(${round(animationPlan.hoverScale, 3)})`));
+    lines.push(indent(level + 2, `${scaleSpring}:setGoal(${round(animationPlan!.hoverScale, 3)})`));
   }
   if (tintSpring) {
-    lines.push(indent(level + 2, `${tintSpring}:setGoal(${round(animationPlan.hoverTintGoal, 3)})`));
+    lines.push(indent(level + 2, `${tintSpring}:setGoal(${round(animationPlan!.hoverTintGoal, 3)})`));
+  }
+  if (pressHostPlan) {
+    lines.push(...pressSetLines(pressHostPlan, level + 2, false));
   }
   lines.push(indent(level + 1, "else"));
   if (scaleSpring) {
-    lines.push(indent(level + 2, `${scaleSpring}:setGoal(${round(animationPlan.restScale, 3)})`));
+    lines.push(indent(level + 2, `${scaleSpring}:setGoal(${round(animationPlan!.restScale, 3)})`));
   }
   if (tintSpring) {
     lines.push(indent(level + 2, `${tintSpring}:setGoal(0)`));
+  }
+  if (pressHostPlan) {
+    lines.push(...pressSetLines(pressHostPlan, level + 2, false));
   }
   lines.push(indent(level + 1, "end"));
   lines.push(indent(level, "end),"));
@@ -1743,6 +1993,16 @@ function color3(color: Rgba): string {
 function renderTransparency(baseTransparency: number, animationPlan: AnimationPlan | undefined): string {
   if (animationPlan?.fadeGetterName) {
     return `function() return fadeTransparency(${round(baseTransparency, 3)}, ${animationPlan.fadeGetterName}()) end`;
+  }
+
+  // Smooth press host: fade the base out as the variant fades in (mirror).
+  if (animationPlan?.pressHideFadeGetter) {
+    return `function() return fadeTransparency(${round(baseTransparency, 3)}, 1 - ${animationPlan.pressHideFadeGetter}()) end`;
+  }
+
+  // Instant press host: snap the base's visual to fully transparent while held.
+  if (animationPlan?.pressHideSource) {
+    return `function() return ${animationPlan.pressHideSource}() and 1 or ${round(baseTransparency, 3)} end`;
   }
 
   return String(round(baseTransparency, 3));

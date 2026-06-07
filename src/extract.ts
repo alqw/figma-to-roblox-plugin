@@ -8,6 +8,7 @@ import type {
   GradientPaintValue,
   LayoutAlign,
   LayoutValue,
+  PressedStateValue,
   Rgba,
   ScrollAxis,
   SolidPaintValue,
@@ -105,6 +106,7 @@ function extractNode(node: SceneNode, context: ExtractContext, zIndex: number): 
     sizingHorizontal: readLayoutSizing(node, "layoutSizingHorizontal"),
     sizingVertical: readLayoutSizing(node, "layoutSizingVertical"),
     animation: readAnimationSpec(node.name),
+    pressedState: readPressedState(node.name),
     interactions,
     scroll,
     scrollbar,
@@ -361,6 +363,21 @@ function normalizeTintEffect(value: string): "lighten" | "darken" | undefined {
     default:
       return undefined;
   }
+}
+
+// Reads the `@pressed` tag. The optional value selects the transition:
+// `@pressed:smooth` (or `fade` / `crossfade`) cross-fades; anything else
+// (`@pressed`, `@pressed:instant`, `@pressed:hard`) swaps instantly via
+// `Visible`. Pairing with the driving button happens in the generators.
+function readPressedState(name: string): PressedStateValue | undefined {
+  const values = readTags(name, "pressed");
+  if (values.length === 0) {
+    return undefined;
+  }
+
+  const modifier = normalizeTagPart(values[0]);
+  const smooth = modifier === "smooth" || modifier === "fade" || modifier === "crossfade" || modifier === "ease";
+  return { transition: smooth ? "smooth" : "instant" };
 }
 
 function readInteractions(name: string): UiInteraction[] {
@@ -677,6 +694,7 @@ export function cleanNodeName(name: string): string {
   const cleaned = name
     .replace(/\s*@(?:animate:)?(?:hover|press|enter):[a-z-]+/gi, "")
     .replace(/\s*@animate\b/gi, "")
+    .replace(/\s*@pressed(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-panel|tab|panel|show|hide|toggle|visible|hidden)(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-)?default\b/gi, "")
     .replace(/\s*@(?:scroll|scrollbar|scrollthickness|scrollthumb|scroll-thumb|thumb)(?:[:=][^\s@]+)?/gi, "")
