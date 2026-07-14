@@ -707,7 +707,7 @@ export function cleanNodeName(name: string): string {
     .replace(/\s*@pressed(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-panel|tab|panel|show|hide|toggle|visible|hidden)(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-)?default\b/gi, "")
-    .replace(/\s*@(?:scroll|scrollbar|scrollthickness|scrollthumb|scroll-thumb|thumb)(?:[:=][^\s@]+)?/gi, "")
+    .replace(/\s*@(?:scrollthickness|scrollthumb|scroll-thumb|scrollbar|scroll|thumb)(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@anchor(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -894,10 +894,6 @@ function mapVerticalTextAlign(value: TextNode["textAlignVertical"]): TextValue["
 }
 
 function warnUnsupportedVisuals(node: SceneNode, uiNode: UiNode, context: ExtractContext): void {
-  if (uiNode.rotation !== 0) {
-    context.warnings.push(warn(node, "Rotation is not represented by Roblox GuiObjects and was skipped."));
-  }
-
   if ("effects" in node && Array.isArray(node.effects) && node.effects.some((effect) => effect.visible !== false)) {
     context.warnings.push(warn(node, "Effects such as shadows and blur need manual recreation or rasterization."));
   }

@@ -15,6 +15,7 @@ import type {
   UiNode,
 } from "../types";
 import { requireExpression } from "./requireExpression";
+import { figmaRotationToRoblox, rotatedTopLeftOffset } from "./rotation";
 
 type NormalizedSettings = ExportSettings;
 
@@ -1298,6 +1299,10 @@ function renderGeometry(
     lines.push(indent(level, `Position = ${renderPosition(node, context, settings, anchor)},`));
   }
 
+  if (node.rotation !== 0) {
+    lines.push(indent(level, `Rotation = ${round(figmaRotationToRoblox(node.rotation))},`));
+  }
+
   lines.push(indent(level, `LayoutOrder = ${node.zIndex},`));
   lines.push(indent(level, `ZIndex = ${Math.max(1, node.zIndex)},`));
 
@@ -1388,8 +1393,9 @@ function renderPosition(node: UiNode, context: RenderContext, settings: Normaliz
   }
 
   const box = effectiveBox(node);
-  const x = box.x + box.width * anchor.x;
-  const y = box.y + box.height * anchor.y;
+  const rotationOffset = rotatedTopLeftOffset(node.rotation, box.width, box.height);
+  const x = box.x + rotationOffset.x + box.width * anchor.x;
+  const y = box.y + rotationOffset.y + box.height * anchor.y;
 
   if (settings.sizingMode === "scale") {
     return udim2Scale(safeRatio(x, context.parentWidth), safeRatio(y, context.parentHeight));
