@@ -17,7 +17,7 @@ const DEFAULT_ROOT_NAME = "App";
 //
 //   Vide:
 //     return function(target: Instance)
-//         return vide.mount(function() return App() end, target)
+//         -- Mount App and return cleanup for its scope and static root.
 //     end
 //
 //   React:
@@ -67,9 +67,18 @@ function renderVideWrapper(rootName: string): string[] {
   return [
     "",
     "return function(target: Instance)",
-    "    return vide.mount(function()",
-    `        return ${rootName}()`,
+    "    local mounted: Instance? = nil",
+    "    local unmount = vide.mount(function()",
+    `        mounted = ${rootName}()`,
+    "        return mounted",
     "    end, target)",
+    "    local closed = false",
+    "    return function()",
+    "        if closed then return end",
+    "        closed = true",
+    "        unmount()",
+    "        if mounted then mounted:Destroy(); mounted = nil end",
+    "    end",
     "end",
   ];
 }

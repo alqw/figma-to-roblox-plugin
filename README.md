@@ -21,6 +21,9 @@ The npm commands above are only for building the Figma plugin. The generated Rob
 
 Choose `Framework -> Vide` or `Framework -> React Luau` in the plugin before exporting.
 The plugin also generates a `.story.luau` preview file (Flipbook / Storyteller / Hoarcekat format) when `Generate .story.luau` is enabled.
+After exporting, **UI JSON** downloads the complete `UiDocument` intermediate representation as `<Component>.ui.json`, including nodes, assets and conversion warnings. This preserves the real extracted document for reproducible generation and integration.
+
+The native Roblox fonts Special Elite, Permanent Marker and Amatic SC retain their authored font family in both generators. ScreenGui wrappers use sibling Z ordering to keep nested text above its background. Vide stories clean up both the reactive scope and their static UI root when closed.
 For images and vectors, choose `Assets -> Provider -> Asphalt` to export PNG files plus an `asphalt.toml` config.
 
 ## Roblox Package Assumptions

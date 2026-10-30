@@ -640,6 +640,7 @@
           <button class="btn" id="downloadAsphaltReadme" disabled>Asset guide</button>
           <button class="btn" id="downloadAssetFiles" disabled>PNGs</button>
           <button class="btn" id="downloadAssets" disabled>assets.json</button>
+          <button class="btn" id="downloadIr" disabled>UI JSON</button>
           <button class="btn" id="close">Close</button>
         </div>
       </footer>
@@ -752,6 +753,11 @@
         downloadText("assets.json", JSON.stringify({ assets: state.ir.assets || [] }, null, 2), "application/json;charset=utf-8");
       });
 
+      $("#downloadIr").addEventListener("click", () => {
+        if (!state.ir) return;
+        downloadText(sanitizeFileName(collectSettings().rootName || "App") + ".ui.json", JSON.stringify(state.ir, null, 2), "application/json;charset=utf-8");
+      });
+
       $("#close").addEventListener("click", () => parent.postMessage({ pluginMessage: { type: "close" } }, "*"));
 
       $$("[data-tab]").forEach((tab) => {
@@ -830,6 +836,7 @@
         $("#downloadAsphaltReadme").disabled = !state.asphaltReadme;
         $("#downloadAssetFiles").disabled = !state.assetFiles.length;
         $("#downloadAssets").disabled = !(state.ir && state.ir.assets && state.ir.assets.length);
+        $("#downloadIr").disabled = !state.ir;
       }
 
       function collectSettings() {

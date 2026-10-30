@@ -286,6 +286,7 @@ export function generateReactRoblox(document: UiDocument, rawSettings: ExportSet
     lines.push(indent(1, "return e(\"ScreenGui\", {"));
     lines.push(indent(2, `Name = ${luaString(document.name)},`));
     lines.push(indent(2, "ResetOnSpawn = false,"));
+    lines.push(indent(2, "ZIndexBehavior = Enum.ZIndexBehavior.Sibling,"));
     lines.push(indent(2, "IgnoreGuiInset = true,"));
     lines.push(indent(1, "}, {"));
     document.nodes.forEach((node) => {
@@ -2239,6 +2240,12 @@ function verticalAlignment(align: LayoutAlign): string {
 function fontEnum(fontFamily: string | undefined, fontStyle: string | undefined): string {
   const family = (fontFamily || "").toLowerCase();
   const weight = detectFontWeight(fontStyle);
+
+  // Keep native handwritten/typewriter families faithful to the Figma source.
+  const nativeFamily = family.replace(/[\s_-]+/g, "");
+  if (nativeFamily === "specialelite") return "Enum.Font.SpecialElite";
+  if (nativeFamily === "permanentmarker") return "Enum.Font.PermanentMarker";
+  if (nativeFamily === "amaticsc") return "Enum.Font.AmaticSC";
 
   if (family.includes("mono")) {
     return "Enum.Font.Code";

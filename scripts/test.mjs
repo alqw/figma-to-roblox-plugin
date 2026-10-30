@@ -121,6 +121,19 @@ for (const [name, code] of [
   assert.match(code, /Rotation = -90,/u, `${name} should invert Figma's rotation direction`);
 }
 
+for (const [family, expected] of [["Special Elite", "SpecialElite"], ["Permanent Marker", "PermanentMarker"], ["Amatic SC", "AmaticSC"]]) {
+  const text = makeNode({id: "handwritten", name: "Handwritten", figmaType: "TEXT", kind: "text", text: {characters: "Pool cleanup", fontFamily: family, fontStyle: "Regular", fontSize: 20, horizontalAlign: "left", verticalAlign: "top"}});
+  for (const generate of [generateVide, generateReactRoblox]) {
+    const code = generate({...document, nodes: [text]}, commonSettings).code;
+    assert.ok(code.includes(`Font = Enum.Font.${expected},`), `${family} should retain its native Roblox font in both frameworks`);
+  }
+}
+
+for (const generate of [generateVide, generateReactRoblox]) {
+  const code=generate(document,{...commonSettings,includeScreenGui:true}).code;
+  assert.match(code,/ZIndexBehavior = Enum\.ZIndexBehavior\.Sibling,/u,'Nested text must render above its own paper background');
+}
+
 console.log("Plugin generator tests passed.");
 
 function makeNode(overrides) {
