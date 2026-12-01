@@ -14,7 +14,7 @@ npm run build
 In Figma:
 
 1. Open any Figma file.
-2. Go to `Plugins -> Development -> Import plugin from manifest...`.
+2. Go to `Plugins -> Development -> Import plugin from manifest...`. Use the **Plugins** menu, not **Widgets**.
 3. Select `manifest.json` from this folder.
 4. Run the plugin from `Plugins -> Development -> Figma to Roblox Vide`.
 
@@ -734,6 +734,10 @@ Scroll / Categories @scroll:x
 ```
 
 ## 17. Troubleshooting
+
+### Manifest Error About `containsWidget`
+
+`Manifest error: Expected "manifest.containsWidget" to have type true but got undefined instead` means the manifest was imported through the **Widgets** menu. `containsWidget` belongs to widget manifests only, and this project is a plugin. Import it through `Plugins -> Development -> Import plugin from manifest...`.
 
 ### The Plugin Exports The Wrong Thing
 

@@ -12,10 +12,15 @@ npm run build
 In Figma:
 
 1. Open `Plugins -> Development -> Import plugin from manifest...`.
+   Use the **Plugins** menu, not **Widgets**: this is a plugin, not a widget.
 2. Select `manifest.json` from this folder.
 3. Select a frame, component, or layer.
 4. Run `Figma to Roblox Vide`.
 5. Click `Export selected` and copy or download the generated `.luau`.
+
+The manifest declares `"networkAccess": { "allowedDomains": ["none"] }`: the plugin makes no network requests, and everything it generates stays on your machine.
+
+If Figma shows `Manifest error: Expected "manifest.containsWidget" to have type true but got undefined instead`, the manifest was imported through the **Widgets** menu. `containsWidget` is a widget-only field. Import it again through `Plugins -> Development -> Import plugin from manifest...`.
 
 The npm commands above are only for building the Figma plugin. The generated Roblox modules are plain `.luau` files intended for a Rojo + Wally + Luau project.
 
