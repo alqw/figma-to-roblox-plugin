@@ -435,7 +435,7 @@
               <label class="check"><input name="textScaling" type="checkbox" checked /> TextScaled + UITextSizeConstraint</label>
               <div class="two" data-show-when="textScaling=true">
                 <div class="field"><label for="minTextSize">Min px</label><input id="minTextSize" name="minTextSize" type="number" min="1" max="100" step="1" value="9" /></div>
-                <div class="field"><label for="maxTextScale">Max scale</label><input id="maxTextScale" name="maxTextScale" type="number" min="0.1" max="5" step="0.05" value="1.15" /></div>
+                <div class="field"><label for="maxTextScale">Max scale</label><input id="maxTextScale" name="maxTextScale" type="number" min="0.1" max="5" step="0.05" value="1" /></div>
               </div>
             </details>
 
@@ -858,7 +858,7 @@
           maxSizeScale: readNumber(d.get("maxSizeScale"), 1.5),
           textScaling: d.has("textScaling"),
           minTextSize: readNumber(d.get("minTextSize"), 9),
-          maxTextScale: readNumber(d.get("maxTextScale"), 1.15),
+          maxTextScale: readNumber(d.get("maxTextScale"), 1),
           includeGradients: d.has("includeGradients"),
           includeLayout: d.has("includeLayout"),
           includePadding: d.has("includePadding"),
@@ -990,6 +990,8 @@
             settings[key] = currentDefaults[key];
           }
         }
+        // Old default 1.15 let TextScaled grow text past the Figma font size.
+        if (Number(settings.maxTextScale) === 1.15) settings.maxTextScale = 1;
       }
 
       function setStatus(value) { status.textContent = value; }

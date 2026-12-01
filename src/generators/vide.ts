@@ -144,7 +144,7 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   maxSizeScale: 1.5,
   textScaling: true,
   minTextSize: 9,
-  maxTextScale: 1.15,
+  maxTextScale: 1,
   includeGradients: true,
   includeLayout: true,
   includePadding: true,
@@ -1704,7 +1704,7 @@ function renderTextProperties(
   }
 
   if (text.lineHeight) {
-    lines.push(indent(level, `LineHeight = ${round(text.lineHeight / Math.max(text.fontSize, 1), 3)},`));
+    lines.push(indent(level, `LineHeight = ${round(Math.min(3, Math.max(1, text.lineHeight / Math.max(text.fontSize, 1))), 3)},`));
   }
 
   return lines;

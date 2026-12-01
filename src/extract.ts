@@ -858,7 +858,7 @@ function readText(node: TextNode, fills: SolidPaintValue[], context: ExtractCont
     fontFamily: fontName?.family,
     fontStyle: fontName?.style,
     fontSize: node.fontSize !== figma.mixed ? round(node.fontSize) : 16,
-    lineHeight: readLineHeight(node),
+    lineHeight: readLineHeight(node, context),
     color: fills[0]?.color,
     horizontalAlign: mapHorizontalTextAlign(node.textAlignHorizontal),
     verticalAlign: mapVerticalTextAlign(node.textAlignVertical),
@@ -879,12 +879,28 @@ function mapTextAutoResize(value: TextNode["textAutoResize"]): TextValue["textAu
   }
 }
 
-function readLineHeight(node: TextNode): number | undefined {
-  if (node.lineHeight === figma.mixed || node.lineHeight.unit !== "PIXELS") {
+// Line height in px. PERCENT is resolved against the font size; AUTO stays
+// undefined (Roblox's default LineHeight = 1). Roblox clamps LineHeight to
+// [1, 3], so anything tighter than 100% can't be reproduced — warn.
+function readLineHeight(node: TextNode, context: ExtractContext): number | undefined {
+  if (node.lineHeight === figma.mixed || node.fontSize === figma.mixed) {
     return undefined;
   }
 
-  return round(node.lineHeight.value);
+  let px: number | undefined;
+  if (node.lineHeight.unit === "PIXELS") {
+    px = node.lineHeight.value;
+  } else if (node.lineHeight.unit === "PERCENT") {
+    px = (node.lineHeight.value / 100) * node.fontSize;
+  }
+
+  if (px !== undefined && px < node.fontSize - 0.01) {
+    context.warnings.push(
+      warn(node, `Line height ${round(px)}px is below the font size (${round(node.fontSize)}px); Roblox LineHeight can't go under 100%, so the text will render smaller. Use line height >= 100% in Figma.`),
+    );
+  }
+
+  return px === undefined ? undefined : round(px);
 }
 
 function mapHorizontalTextAlign(value: TextNode["textAlignHorizontal"]): TextValue["horizontalAlign"] {
