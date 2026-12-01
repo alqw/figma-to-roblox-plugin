@@ -257,6 +257,17 @@ ScrollingFrame / ShopList
 
 Becomes `ScrollingFrame`.
 
+The keyword can be a separate word (`Leave Button`, `leave_btn`, `Button / Play`) **or the last word of a camelCase/PascalCase name**:
+
+```txt
+LeaveButton        → TextButton
+PlayBtn            → TextButton
+ShopImageButton    → ImageButton
+ItemsScrollFrame   → ScrollingFrame
+```
+
+Inside camelCase only the **last** word counts, so `ButtonLabel`, `ButtonIcon`, `ButtonContainer` (parts of a button) don't become buttons. Layers tagged `@pressed` never become buttons either — they would steal the press from their own button.
+
 Normal Frames become `Frame`, Text layers become `TextLabel`, and image/vector layers become `ImageLabel`.
 
 ## 7. Sizing
@@ -324,26 +335,30 @@ Enable `UISizeConstraint` if your UI becomes too small or too large on different
 
 ## 9. Text
 
-In the same `Constraints & text` section, for text:
+### Fonts
 
-```txt
-TextScaled: on
-Min text: 9
-Max scale: 1.15
-```
-
-The plugin generates:
+The plugin reads the Figma font and sets it via `FontFace` — with weight (Thin…Heavy) and italic:
 
 ```luau
-TextScaled = true
-
-create "UITextSizeConstraint" {
-    MinTextSize = 9,
-    MaxTextSize = ...
-}
+FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
 ```
 
-This keeps text readable across screen sizes.
+All built-in Roblox fonts are supported: Montserrat, Roboto, Roboto Condensed/Mono, Nunito, Oswald, Ubuntu, Fredoka One, Luckiest Guy, Bangers, Source Sans Pro, Builder Sans, Arimo, Merriweather, Titillium Web, Josefin Sans, Press Start 2P and more. A font Roblox doesn't ship (e.g. Inter) falls back to **Gotham** with a warning. Mixed-font text uses the font of its first character.
+
+### Text size
+
+Figma's "font size" is the glyph (em) size; Roblox `TextSize` is the **full line height**. So the plugin converts per font: Figma 48px Fredoka One → `TextSize ≈ 58`. With `Auto-scale to design resolution` on (default) the size is exact and scales with the screen:
+
+```luau
+TextSize = function() return 58.08 * screenScale() end,
+```
+
+`TextScaled + UITextSizeConstraint` are only used with auto-scale off: `TextScaled` fits text to the box height and would make it smaller than in Figma.
+
+### Line height
+
+- **Single-line text** (buttons, scores, titles): use **100%** — the plugin centers the line in its box the way Figma does.
+- **Multi-line text**: at least the font's natural line — about 120–125% for most fonts (Fredoka One 121%, Montserrat 122%, Roboto 118%, Nunito 137%, Oswald 149%). Roblox can't pack lines tighter; going lower shows a warning. `Auto` works too.
 
 ## 10. Layout section (UIListLayout, UIPadding, UIGradient)
 
@@ -371,6 +386,28 @@ ButtonList
 ```
 
 If `ButtonList` uses vertical Auto Layout, Roblox gets a `UIListLayout` with `FillDirection = Vertical`.
+
+### New Roblox UI features (converted automatically)
+
+| In Figma | In Roblox |
+| --- | --- |
+| Drop shadow / Inner shadow | `UIShadow` (`Offset`, `BlurRadius`, `Spread`, `Inset`); on text — a glyph shadow (`Mode = Text`) |
+| Different corner radii | `UICorner` with `TopLeftRadius` / `TopRightRadius` / `BottomRightRadius` / `BottomLeftRadius` |
+| Radial gradient | `UIGradient` with `Type = Elliptical` (+ `Offset` and `Scale` from the gradient handles) |
+| Angular gradient | `UIGradient` with `Type = Conical` (check the start angle in Studio) |
+| Diamond gradient | approximated as `Elliptical` (no exact equivalent) |
+| Stroke Inside / Center / Outside | `UIStroke.BorderStrokePosition = Inner / Center / Outer` — the element keeps its size |
+| Auto Layout → Wrap | `UIListLayout.Wraps = true` |
+| Auto Layout → Space between | `HorizontalFlex` / `VerticalFlex = SpaceBetween` |
+| Child with "Fill container" | `UIFlexItem` (`FlexMode = Fill`; cross axis → `ItemLineAlignment = Stretch`) |
+
+Good to know:
+
+- With auto-scale, shadow offset/blur/spread use Scale units, so shadows scale with the element.
+- A shadow on a layer **without fill or stroke** isn't converted: Figma shadows its children there, while `UIShadow` would shadow the empty box. Put the shadow on a filled layer. Images/vectors already have the shadow baked into their PNG.
+- Layer blur / Background blur don't exist in Roblox UI yet — you'll get a warning.
+- Wrapped layouts use one `Padding` for items and lines in Roblox — if Figma's differ, you'll get a warning.
+- Buttons get `ApplyStrokeMode = Border` so the stroke follows the frame, not the empty `TextButton` text.
 
 ## 11. Animations
 
@@ -429,6 +466,103 @@ Aliases: `lighter`, `brighten` = `lighten`; `darker`, `dim` = `darken`.
 
 Combinations run side-by-side on the same frame. For example `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` spawns four parallel Ripple springs: scale-spring and tint-spring with separate hover/press goals each. For color-only feedback (no scale), use just the tint tags: `Button / Quiet @press:darken`.
 
+Tints recolor not just the background but the text and images inside the button too (see "Parent animations" below).
+
+**Tilt (Rotation):**
+
+| Tag | Effect |
+| --- | --- |
+| `@hover:tilt` | tilt a few degrees on hover |
+| `@press:tilt` | tilt while pressed (the other way) |
+
+The angle is the `Tilt °` setting (default 6). Combines with scale and tint: `PlayButton @hover:grow @hover:tilt`.
+
+**Movement on enter/leave:**
+
+| Tag | Effect |
+| --- | --- |
+| `@enter:slide-up` | slides up from below + fades in |
+| `@enter:slide-down` / `slide-left` / `slide-right` | same from another side |
+| `@enter:spin` | spins in + fades in |
+| `@leave:slide-up` / `slide-down` / `slide-left` / `slide-right` | slides out that way + fades out |
+| `@leave:spin` | spins out + fades out |
+
+Distance is the `Slide px` setting (default 40 design px). Slides move `Position`, so inside Auto Layout (where the layout owns the position) they only fade.
+
+### Exact values: `effect[value]`
+
+Any effect can take a value right in the tag, in square (or round) brackets — it overrides the plugin settings:
+
+```txt
+PlayButton @hover:tilt[-50] @press:tilt[15]
+Card @hover:grow[110%] @press:shrink[90%] @hover:lighten[30%]
+Panel @enter:slide-up[100%] @leave:slide-left[120px]
+Coin @idle:pulse[10%,2s] @idle:float[12px,3s]
+```
+
+Units: `%`, `px`, `x` (factor), `deg` / `°`, `s` / `ms` (idle period). A bare number uses the effect's natural unit. Add a period after a comma.
+
+| Effect | Value |
+| --- | --- |
+| `tilt[-50]` | degrees: `+` clockwise, `−` counter-clockwise |
+| `grow[110%]`, `shrink[90%]` | scale: `110%`, `1.1`, `1.1x` and `110` all mean the same |
+| `@enter:pop[70%]` | the scale it enters from (`@leave:shrink[50%]` — the scale it leaves to) |
+| `lighten[30%]`, `darken[0.2]` | tint strength |
+| `slide-up[120px]` | distance in px; `[100%]` = its own height (width for left/right) |
+| `spin[360]` | how many degrees to spin; negative turns the other way |
+| `@idle:pulse[10%,2s]` | amplitude and period |
+| `@idle:float[12px,3s]` | px or % of own height, period |
+| `@idle:shake[8px]` | px or % of own width |
+| `@idle:wiggle[15,1.5s]` | degrees and period |
+| `@idle:spin[-45]` | degrees per second (negative = counter-clockwise); `[2s]` = one turn per 2 s |
+| `@stagger:pop[80%]` | the children's effect with its value |
+
+### Idle loops (`@idle`)
+
+Run continuously while the element is mounted. Combinable: `Coin @idle:pulse @idle:float`.
+
+| Tag | Effect |
+| --- | --- |
+| `@idle:pulse` | gently breathes in scale (±5%) |
+| `@idle:float` | bobs up and down |
+| `@idle:spin` | rotates continuously (one turn per 4 s) |
+| `@idle:wiggle` | a short rotation wiggle every 2.4 s — grabs attention |
+| `@idle:shake` | a short sideways shake every 2.4 s |
+
+All idle loops on a screen share one clock (`useClock`), so they're cheap.
+
+### Parent animations and `@static`
+
+A parent's animation now applies to its **whole subtree**:
+
+- `@enter:fade` / `@leave:fade` on a panel fades its content too (text, images, strokes, shadows), not just its background;
+- `@hover:lighten` / `@press:darken` on a button recolors its label and icon;
+- scale effects (`pop`, `grow`, `shrink`) already scale everything inside.
+
+To exclude a child, tag it **`@static`** (or `@noanim`). It and its children keep their opacity and color and keep their size (a counter-`UIScale`) while the parent animates. It still moves with the parent.
+
+```txt
+Reward Card @enter:pop @enter:fade
+  Title
+  Icon
+  New Badge @static     ← doesn't fade or pop with the card
+```
+
+### Staggered entrance (`@stagger`)
+
+Put `@stagger` on a container and its children enter one after another:
+
+```txt
+Items @stagger              ← children without their own @enter get fade, 0.06 s apart
+Items @stagger:pop          ← another effect
+Items @stagger:0.1          ← another step
+Items @stagger:slide-up @stagger:0.1
+```
+
+A child's own `@enter` wins; `@stagger` only adds the delay. `@static` children are skipped.
+
+> Elements with only `@enter` (no hover/press) no longer get `Active = true` and an empty `GuiState` handler — they don't swallow clicks.
+
 ### Exit animations (`@leave`)
 
 `@enter:*` plays once when the element appears. `@leave:*` is its exit counterpart: when an interaction would hide the element (a tab `@panel` switching away, or a `@show`/`@hide`/`@toggle` target), the plugin **plays the element out** (fade/pop) and only then hides it, instead of snapping `Visible = false`. A presence spring keeps the node mounted until the exit finishes; re-shows animate too.
@@ -439,7 +573,7 @@ Reward Popup  @hidden:reward @enter:pop  @leave:shrink
 ```
 
 - Enter and leave are independent — `@enter:pop @leave:fade` is fine.
-- `@leave:fade` fades the layer's **own** fill; `@leave:pop` / `shrink` / `grow` use `UIScale`, which scales the **whole subtree** — so for a panel with content, prefer a scale effect (or combine enter/leave so the children move too).
+- `@leave:fade` fades the layer **together with its content** (see "Parent animations and `@static`"); `@leave:pop` / `shrink` / `grow` scale the whole subtree via `UIScale`; `@leave:slide-*` / `spin` move/spin out while fading.
 - `@leave` only does something on a layer an interaction hides (a `@panel` or a `@show`/`@hide`/`@toggle` target). On any other layer it is reported as a warning and ignored.
 - Needs `Animations -> Provider -> Ripple`; with animations off, hiding stays instant.
 
@@ -745,11 +879,17 @@ Make sure you selected the root Frame, such as `Screen / MainMenu`, not a single
 
 ### A Button Became A Frame
 
-Add `Button`, `Btn`, `CTA`, `Click`, or `Press` to the layer name.
+Add `Button`, `Btn`, `CTA`, `Click`, or `Press` to the layer name — as a separate word or the last camelCase word.
 
 ```txt
 Button / Play
+LeaveButton
+PlayBtn
 ```
+
+### `attempt to call a nil value (useClock / idleWave)` or all corners became equal
+
+Update `VideUtil.luau`: after a Vide export it's in the **VideUtil** tab (the `VideUtil.luau` button at the bottom). Save it at your `VideUtil (shared helpers)` path (default `src/shared/utils/VideUtil.luau`). The new file is backward compatible with older screens; it adds `useClock`/`idleWave`, a delay for `startAnimation`, and per-corner radius scaling.
 
 ### A List Is Laid Out Incorrectly
 

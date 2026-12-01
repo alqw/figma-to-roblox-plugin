@@ -504,6 +504,11 @@
                   <div class="field"><label for="pressTintAmount">Press tint</label><input id="pressTintAmount" name="pressTintAmount" type="number" min="0" max="1" step="0.01" value="0.2" /></div>
                 </div>
                 <span class="field-hint">Strength of <code>@hover:lighten</code> / <code>@press:darken</code> color shifts (0–1). 0.15 ≈ 15% toward white/black.</span>
+                <div class="two">
+                  <div class="field"><label for="slideDistance">Slide px</label><input id="slideDistance" name="slideDistance" type="number" min="0" max="2000" step="1" value="40" /></div>
+                  <div class="field"><label for="tiltAngle">Tilt °</label><input id="tiltAngle" name="tiltAngle" type="number" min="-90" max="90" step="1" value="6" /></div>
+                </div>
+                <span class="field-hint">Distance of <code>@enter:slide-*</code> / <code>@leave:slide-*</code> (design px) and angle of <code>@hover:tilt</code> / <code>@press:tilt</code>.</span>
                 <div class="field"><label for="rippleRequirePath">Ripple path</label><input id="rippleRequirePath" name="rippleRequirePath" type="text" value="@pkg/Ripple" spellcheck="false" /></div>
                 <div class="field" data-show-when="target=vide"><label for="videRippleRequirePath">VideRipple path</label><input id="videRippleRequirePath" name="videRippleRequirePath" type="text" value="@pkg/VideRipple" spellcheck="false" /></div>
               </div>
@@ -522,6 +527,7 @@
           <section class="tabs" role="tablist">
             <button class="tab active" data-tab="code">Code</button>
             <button class="tab" data-tab="story">Story</button>
+            <button class="tab" data-tab="videutil" data-show-when="target=vide">VideUtil</button>
             <button class="tab" data-tab="asphalt">Asphalt</button>
             <button class="tab" data-tab="warnings">Warnings<span class="badge" id="badgeWarnings">0</span></button>
             <button class="tab" data-tab="assets">Assets<span class="badge" id="badgeAssets">0</span></button>
@@ -533,6 +539,7 @@
           <main>
             <section class="view active" data-view="code"><textarea id="code" spellcheck="false" placeholder="Select a Figma frame and click Export selection. Generated Luau appears here."></textarea></section>
             <section class="view" data-view="story"><textarea id="story" spellcheck="false" placeholder="Enable Generate .story.luau in Framework settings before exporting."></textarea></section>
+            <section class="view" data-view="videutil"><textarea id="videUtil" spellcheck="false" placeholder="The shared VideUtil.luau helper module appears here after a Vide export. Save it at the VideUtil path from Framework settings (default src/shared/utils/VideUtil.luau)."></textarea></section>
             <section class="view" data-view="asphalt"><textarea id="asphalt" spellcheck="false" placeholder="Pick Assets provider = Asphalt to generate asphalt.toml here."></textarea></section>
             <section class="view" data-view="warnings"><div class="list" id="warnings"></div></section>
             <section class="view" data-view="assets"><div class="list" id="assets"></div></section>
@@ -550,6 +557,7 @@
                     <code>imagebutton | iconbutton | image-btn | icon-btn</code><span>ImageButton</span>
                     <code>scroll | scrolling | scrollframe | scrollingframe</code><span>ScrollingFrame</span>
                   </div>
+                  <p>Works as a separate word (<code>Leave Button</code>, <code>leave_btn</code>) or as the last camelCase word (<code>LeaveButton</code>, <code>PlayBtn</code>, <code>ShopImageButton</code>, <code>ItemsScrollFrame</code>). <code>ButtonLabel</code> / <code>ButtonIcon</code> stay non-buttons; <code>@pressed</code> layers never become buttons.</p>
                 </div>
                 <div>
                   <h3>Animations</h3>
@@ -563,13 +571,77 @@
                     <code>@leave:fade</code><span>fade out when hidden</span>
                     <code>@leave:pop</code><span>pop out when hidden</span>
                     <code>@animate</code><span>hover:grow + press:shrink</span>
-                    <code>@hover:lighten</code><span>brighten BG on hover</span>
-                    <code>@hover:darken</code><span>darken BG on hover</span>
-                    <code>@press:lighten</code><span>brighten BG on press</span>
-                    <code>@press:darken</code><span>darken BG on press</span>
+                    <code>@hover:lighten</code><span>brighten on hover (BG, text, images)</span>
+                    <code>@hover:darken</code><span>darken on hover</span>
+                    <code>@press:lighten</code><span>brighten on press</span>
+                    <code>@press:darken</code><span>darken on press</span>
+                    <code>@hover:tilt</code><span>rotate a few degrees on hover</span>
+                    <code>@press:tilt</code><span>rotate while pressed</span>
+                    <code>@enter:slide-up</code><span>slide in from below + fade (also <code>slide-down|left|right</code>)</span>
+                    <code>@enter:spin</code><span>spin in + fade</span>
+                    <code>@leave:slide-down</code><span>slide out downward + fade when hidden</span>
+                    <code>@leave:spin</code><span>spin out + fade when hidden</span>
                   </div>
-                  <p>Scale and tint effects combine — <code>Button @hover:grow @hover:lighten @press:shrink @press:darken</code> animates both at once.</p>
-                  <p><code>@leave:*</code> is the exit animation. It only fires on layers that an interaction actually hides — a tab <code>@panel</code> or a <code>@show</code>/<code>@hide</code>/<code>@toggle</code> target — and replaces the instant hide with a fade/pop out (the element stays mounted until it finishes). Enter and leave can differ: <code>Modal @enter:pop @leave:fade</code>. <code>fade</code> only fades the layer's own fill, while <code>pop</code>/<code>shrink</code>/<code>grow</code> scale the whole subtree — so for a panel with content prefer a scale effect (or combine). On a layer that's never hidden, <code>@leave</code> warns and does nothing.</p>
+                  <p>Scale, tint and tilt combine — <code>Button @hover:grow @hover:lighten @hover:tilt @press:shrink</code> animates all at once. Slide distance and tilt angle are in the Animations settings.</p>
+                  <p><code>@leave:*</code> is the exit animation. It only fires on layers that an interaction actually hides — a tab <code>@panel</code> or a <code>@show</code>/<code>@hide</code>/<code>@toggle</code> target — and replaces the instant hide with an animated one (the element stays mounted until it finishes). Enter and leave can differ: <code>Modal @enter:slide-up @leave:fade</code>. On a layer that's never hidden, <code>@leave</code> warns and does nothing. Slides need a free <code>Position</code> — inside Auto Layout they only fade.</p>
+                </div>
+                <div>
+                  <h3>Exact values: <code>effect[value]</code></h3>
+                  <p>Any effect takes an optional value in brackets (or parentheses): <code>@hover:tilt[-50]</code>. Units: <code>%</code>, <code>px</code>, <code>x</code> (factor), <code>deg</code>/<code>°</code>, <code>s</code>/<code>ms</code> (loop period). A bare number uses the effect's natural unit. Add a period after a comma: <code>@idle:float[12px,3s]</code>.</p>
+                  <div class="help-grid">
+                    <code>@hover:tilt[-50]</code><span>degrees; + clockwise, − counter-clockwise</span>
+                    <code>@hover:grow[110%]</code><span>scale (also <code>1.1</code>, <code>1.1x</code>, <code>110</code>)</span>
+                    <code>@press:shrink[90%]</code><span>scale while pressed</span>
+                    <code>@enter:pop[70%]</code><span>start scale (<code>@leave:shrink[50%]</code> = end scale)</span>
+                    <code>@hover:lighten[30%]</code><span>tint strength (also <code>0.3</code>)</span>
+                    <code>@enter:slide-up[120px]</code><span>distance; <code>[100%]</code> = own height (width for left/right)</span>
+                    <code>@enter:spin[360]</code><span>degrees; negative turns the other way</span>
+                    <code>@idle:pulse[10%,2s]</code><span>amplitude, period</span>
+                    <code>@idle:float[12px,3s]</code><span>px or % of own height, period</span>
+                    <code>@idle:shake[8px]</code><span>px or % of own width</span>
+                    <code>@idle:wiggle[15,1.5s]</code><span>degrees, period</span>
+                    <code>@idle:spin[-45]</code><span>degrees per second (<code>[2s]</code> = one turn per 2 s)</span>
+                    <code>@stagger:pop[80%]</code><span>children's effect with its value</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Idle loops</h3>
+                  <div class="help-grid">
+                    <code>@idle:pulse</code><span>gently breathe in scale</span>
+                    <code>@idle:float</code><span>bob up and down</span>
+                    <code>@idle:spin</code><span>rotate continuously</span>
+                    <code>@idle:wiggle</code><span>short rotation wiggle every 2.4 s</span>
+                    <code>@idle:shake</code><span>short sideways shake every 2.4 s</span>
+                  </div>
+                  <p>Run while the element is mounted and combine (<code>Coin @idle:pulse @idle:float</code>). Driven by one shared clock per screen.</p>
+                </div>
+                <div>
+                  <h3>Parent animations &amp; @static</h3>
+                  <p>Animations cascade to the whole subtree: a parent's fade fades its children too, a button's hover/press tint recolors its label and icon, and scale effects scale everything inside. Tag a child <code>@static</code> (or <code>@noanim</code>) to opt it — and its own children — out: it keeps full opacity and its color, and a counter-UIScale keeps its size while the parent pops. It still moves with the parent.</p>
+                  <div class="help-grid">
+                    <code>Card @enter:fade</code><span>card and its content fade in</span>
+                    <code>Badge @static</code><span>…except this badge</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Stagger</h3>
+                  <div class="help-grid">
+                    <code>@stagger</code><span>children enter one after another (fade, 0.06 s apart)</span>
+                    <code>@stagger:pop</code><span>…with another effect for children without their own <code>@enter</code></span>
+                    <code>@stagger:0.1</code><span>…with a custom delay (combinable: <code>@stagger:slide-up @stagger:0.1</code>)</span>
+                  </div>
+                </div>
+                <div>
+                  <h3>Roblox UI features (automatic)</h3>
+                  <div class="help-grid">
+                    <code>Drop / inner shadow</code><span>UIShadow (text → text shadow)</span>
+                    <code>Mixed corner radii</code><span>UICorner per-corner radii</span>
+                    <code>Radial / angular gradient</code><span>UIGradient Elliptical / Conical</span>
+                    <code>Stroke inside / center / outside</code><span>UIStroke.BorderStrokePosition</span>
+                    <code>Auto Layout wrap / space-between</code><span>UIListLayout Wraps / Flex</span>
+                    <code>Fill container</code><span>UIFlexItem</span>
+                  </div>
+                  <p>Vide exports also produce <code>VideUtil.luau</code> (VideUtil tab) — save it at your VideUtil path; it's backward compatible with older copies.</p>
                 </div>
                 <div>
                   <h3>Pressed states (swap)</h3>
@@ -636,6 +708,7 @@
         <span class="message" id="message">Select a layer in Figma, then click Export selection.</span>
         <div class="actions">
           <button class="btn" id="downloadStory" disabled>.story.luau</button>
+          <button class="btn" id="downloadVideUtil" disabled data-show-when="target=vide">VideUtil.luau</button>
           <button class="btn" id="downloadAsphalt" disabled>asphalt.toml</button>
           <button class="btn" id="downloadAsphaltReadme" disabled>Asset guide</button>
           <button class="btn" id="downloadAssetFiles" disabled>PNGs</button>
@@ -649,6 +722,7 @@
     <script>
       const state = {
         code: "", storyCode: "", storyFileName: "App.story.luau",
+        videUtilCode: "", videUtilFileName: "VideUtil.luau",
         asphaltToml: "", asphaltFileName: "asphalt.toml", asphaltReadme: "",
         assetFiles: [], ir: null, warnings: [], stats: { nodes: 0, assets: 0, warnings: 0 },
       };
@@ -656,7 +730,7 @@
       const $ = (s) => document.querySelector(s);
       const $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
       const form = $("#settings");
-      const code = $("#code"), story = $("#story"), asphalt = $("#asphalt"), ir = $("#ir");
+      const code = $("#code"), story = $("#story"), asphalt = $("#asphalt"), ir = $("#ir"), videUtil = $("#videUtil");
       const warningsList = $("#warnings"), assetsList = $("#assets");
       const status = $("#status"), message = $("#message");
       const defaults = {
@@ -730,6 +804,11 @@
         downloadText(state.storyFileName, state.storyCode, "text/plain;charset=utf-8");
       });
 
+      $("#downloadVideUtil").addEventListener("click", () => {
+        if (!state.videUtilCode) return;
+        downloadText(state.videUtilFileName, state.videUtilCode, "text/plain;charset=utf-8");
+      });
+
       $("#downloadAsphalt").addEventListener("click", () => {
         if (!state.asphaltToml) return;
         downloadText(state.asphaltFileName, state.asphaltToml, "text/plain;charset=utf-8");
@@ -792,6 +871,8 @@
         state.code = r.code || "";
         state.storyCode = r.storyCode || "";
         state.storyFileName = r.storyFileName || "App.story.luau";
+        state.videUtilCode = r.videUtilCode || "";
+        state.videUtilFileName = r.videUtilFileName || "VideUtil.luau";
         state.asphaltToml = r.asphaltToml || "";
         state.asphaltFileName = r.asphaltFileName || "asphalt.toml";
         state.asphaltReadme = r.asphaltReadme || "";
@@ -802,6 +883,7 @@
 
         code.value = state.code;
         story.value = state.storyCode;
+        videUtil.value = state.videUtilCode;
         asphalt.value = state.asphaltToml;
         ir.value = state.ir ? JSON.stringify(state.ir, null, 2) : "";
         renderWarnings(state.warnings);
@@ -832,6 +914,7 @@
         $("#copy").disabled = !state.code;
         $("#download").disabled = !state.code;
         $("#downloadStory").disabled = !state.storyCode;
+        $("#downloadVideUtil").disabled = !state.videUtilCode;
         $("#downloadAsphalt").disabled = !state.asphaltToml;
         $("#downloadAsphaltReadme").disabled = !state.asphaltReadme;
         $("#downloadAssetFiles").disabled = !state.assetFiles.length;
@@ -882,6 +965,8 @@
           enterScale: readNumber(d.get("enterScale"), 0.96),
           hoverTintAmount: readNumber(d.get("hoverTintAmount"), 0.15),
           pressTintAmount: readNumber(d.get("pressTintAmount"), 0.2),
+          slideDistance: readNumber(d.get("slideDistance"), 40),
+          tiltAngle: readNumber(d.get("tiltAngle"), 6),
           videRequirePath: String(d.get("videRequirePath") || defaults.vide).trim(),
           videUtilRequirePath: String(d.get("videUtilRequirePath") || defaults.videUtil).trim(),
           reactRequirePath: String(d.get("reactRequirePath") || defaults.react).trim(),

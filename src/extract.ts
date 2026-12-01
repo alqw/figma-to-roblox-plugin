@@ -1,9 +1,15 @@
 import type {
   AssetRef,
   AnimationEffect,
+  AnimationParam,
+  AnimationParams,
   AnimationSpec,
+  Measure,
   ConversionWarning,
   ConstraintValue,
+  CornerRadiiValue,
+  IdleEffect,
+  ShadowValue,
   FigmaConstraintValue,
   GradientPaintValue,
   LayoutAlign,
@@ -101,13 +107,17 @@ function extractNode(node: SceneNode, context: ExtractContext, zIndex: number): 
     strokes,
     strokeWeight: readStrokeWeight(node),
     strokeAlign: readStrokeAlign(node),
-    cornerRadius: readCornerRadius(node, context),
+    cornerRadius: readCornerRadius(node),
+    cornerRadii: readCornerRadii(node),
+    shadows: readShadows(node, kind, fills.length > 0 || gradients.length > 0 || strokes.length > 0, context),
     clipsContent: "clipsContent" in node ? node.clipsContent : undefined,
     constraints: readConstraints(node),
     anchorOverride: readAnchorOverride(node.name),
     sizingHorizontal: readLayoutSizing(node, "layoutSizingHorizontal"),
     sizingVertical: readLayoutSizing(node, "layoutSizingVertical"),
     animation: readAnimationSpec(node.name),
+    animationStatic: /@(?:static|noanim|no-anim)\b/i.test(node.name) || undefined,
+    stagger: readStagger(node.name),
     pressedState: readPressedState(node.name),
     interactions,
     scroll,
@@ -119,6 +129,7 @@ function extractNode(node: SceneNode, context: ExtractContext, zIndex: number): 
   };
 
   warnUnsupportedVisuals(node, uiNode, context);
+  applyStagger(uiNode);
   return uiNode;
 }
 
@@ -185,21 +196,114 @@ function readGradients(node: SceneNode, context: ExtractContext): GradientPaintV
       continue;
     }
 
-    if (paint.type !== "GRADIENT_LINEAR" && paint.type !== "GRADIENT_RADIAL") {
-      context.warnings.push(warn(node, `${paint.type.toLowerCase()} fills are approximated as a Roblox UIGradient.`));
+    const stops = paint.gradientStops.map((stop) => ({
+      position: round(stop.position, 3),
+      color: readColor(stop.color, stop.color.a),
+    }));
+
+    if (paint.type === "GRADIENT_LINEAR") {
+      gradients.push({ type: "linear", stops, rotation: readGradientRotation(paint) });
+      continue;
     }
 
+    const geometry = readGradientGeometry(paint, "width" in node ? node.width : 1, "height" in node ? node.height : 1);
+    if (paint.type === "GRADIENT_ANGULAR") {
+      context.warnings.push(warn(node, "Angular gradient exported as a Roblox Conical UIGradient; check the start angle in Studio."));
+      gradients.push({ type: "angular", stops, rotation: geometry.rotation, center: geometry.center });
+      continue;
+    }
+
+    if (paint.type === "GRADIENT_DIAMOND") {
+      context.warnings.push(warn(node, "Diamond gradient has no Roblox equivalent; approximated as an Elliptical UIGradient."));
+    }
     gradients.push({
-      type: paint.type === "GRADIENT_RADIAL" ? "radial" : "linear",
-      stops: paint.gradientStops.map((stop) => ({
-        position: round(stop.position, 3),
-        color: readColor(stop.color, stop.color.a),
-      })),
-      rotation: readGradientRotation(paint),
+      type: paint.type === "GRADIENT_DIAMOND" ? "diamond" : "radial",
+      stops,
+      rotation: geometry.rotation,
+      center: geometry.center,
+      scale: geometry.scale,
     });
   }
 
   return gradients;
+}
+
+// Figma's gradientTransform maps layer-normalized space → gradient space, where
+// radial/angular/diamond gradients are centred at (0.5, 0.5) with radius 0.5
+// along each axis. Invert it to get the centre and the two radius handles back
+// in layer space, then express them the way UIGradient wants: centre (for
+// Offset), rotation of the first handle, and a Scale relative to the
+// box-fitting ellipse Roblox uses at Scale = 1 (radii = half width / height).
+function readGradientGeometry(paint: GradientPaint, width: number, height: number): { center: { x: number; y: number }; rotation: number; scale: number } {
+  const t = paint.gradientTransform;
+  const [a, b, c] = t[0];
+  const [d, e, f] = t[1];
+  const det = a * e - b * d;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-9) {
+    return { center: { x: 0.5, y: 0.5 }, rotation: 0, scale: 1 };
+  }
+  const toLayer = (gx: number, gy: number) => ({
+    x: (e * (gx - c) - b * (gy - f)) / det,
+    y: (-d * (gx - c) + a * (gy - f)) / det,
+  });
+  const center = toLayer(0.5, 0.5);
+  const h1 = toLayer(1, 0.5);
+  const h2 = toLayer(0.5, 1);
+  const w = Math.max(width, 1);
+  const h = Math.max(height, 1);
+  const r1x = (h1.x - center.x) * w;
+  const r1y = (h1.y - center.y) * h;
+  const r2x = (h2.x - center.x) * w;
+  const r2y = (h2.y - center.y) * h;
+  const r1 = Math.hypot(r1x, r1y);
+  const r2 = Math.hypot(r2x, r2y);
+  return {
+    center: { x: round(center.x, 4), y: round(center.y, 4) },
+    rotation: round((Math.atan2(r1y, r1x) * 180) / Math.PI),
+    scale: round((r1 + r2) / ((w + h) / 2), 4),
+  };
+}
+
+// Figma DROP_SHADOW / INNER_SHADOW → UIShadow. Blur effects have no Roblox UI
+// equivalent yet (warned in warnUnsupportedVisuals). Skipped with a reason:
+//   - image/vector nodes: Figma's PNG export already bakes the shadow in;
+//   - text inner shadows: UIShadow's Text mode ignores Inset;
+//   - shapes with nothing to cast it (no fill/stroke): Figma shadows the
+//     children there, but UIShadow's Shape mode would shadow the empty box.
+function readShadows(node: SceneNode, kind: UiNodeKind, hasPaint: boolean, context: ExtractContext): ShadowValue[] | undefined {
+  if (!("effects" in node) || !Array.isArray(node.effects)) {
+    return undefined;
+  }
+
+  const shadows: ShadowValue[] = [];
+  for (const effect of node.effects) {
+    if (effect.visible === false || (effect.type !== "DROP_SHADOW" && effect.type !== "INNER_SHADOW")) {
+      continue;
+    }
+    if (kind === "image" || kind === "image-button") {
+      continue;
+    }
+    const inset = effect.type === "INNER_SHADOW";
+    if (node.type === "TEXT" && inset) {
+      context.warnings.push(warn(node, "Inner shadows on text have no Roblox equivalent (UIShadow Text mode can't be inset); skipped."));
+      continue;
+    }
+    if (node.type !== "TEXT" && !hasPaint) {
+      context.warnings.push(warn(node, "Shadow on a layer without fill/stroke: Figma shadows its children, Roblox UIShadow would shadow the empty box; skipped. Put the shadow on a filled layer."));
+      continue;
+    }
+    shadows.push({
+      inset,
+      color: readColor(effect.color, effect.color.a),
+      offsetX: round(effect.offset.x),
+      offsetY: round(effect.offset.y),
+      blur: round(effect.radius),
+      spread: round(effect.spread ?? 0),
+      showBehind: effect.type === "DROP_SHADOW" ? effect.showShadowBehindNode === true : false,
+    });
+  }
+
+  return shadows.length > 0 ? shadows : undefined;
 }
 
 function readColor(color: RGB, alpha: number): Rgba {
@@ -254,16 +358,61 @@ function inferKind(
   return "frame";
 }
 
+// Kind detection from layer names. `@tags` are dropped, then the name is cut
+// into chunks on `/ _ - space`, and each chunk into camelCase / PascalCase
+// words (`UIButton` → ui, button). A keyword matches when:
+//   - a whole chunk is the keyword (`Leave Button`, `leave_btn`, `Button/Primary`), or
+//   - it is the LAST camelCase word of a chunk (`LeaveButton`, `PlayBtn`,
+//     `ShopImageButton`, `ItemsScrollFrame`).
+// Only the last word counts inside camelCase, so `ButtonLabel`, `ButtonIcon`,
+// `ButtonContainer` (parts *of* a button) don't become buttons themselves.
+// Keywords are compared with the chunk's trailing camel words joined, so
+// two-word keywords (`imagebutton`, `scrollframe`) work in every style.
+function nameChunks(name: string): string[][] {
+  return name
+    .replace(/@[\w-]+(?:[:=][^\s@]*)?/g, " ")
+    .split(/[/_\-\s]+/)
+    .map((chunk) =>
+      chunk
+        .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+        .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+        .toLowerCase()
+        .split(/[^a-z\d]+/)
+        .filter((word) => word.length > 0),
+    )
+    .filter((words) => words.length > 0);
+}
+
+function nameHasKeyword(name: string, keywords: string[]): boolean {
+  const chunks = nameChunks(name);
+  for (let c = 0; c < chunks.length; c++) {
+    const words = chunks[c];
+    // Whole chunk (`Button`, `imagebutton`, `ImageButton` as its own chunk).
+    if (keywords.includes(words.join(""))) return true;
+    // Trailing one or two camel words (`Leave|Button`, `Shop|Image|Button`).
+    const last = words[words.length - 1];
+    if (keywords.includes(last)) return true;
+    if (words.length >= 2 && keywords.includes(words[words.length - 2] + last)) return true;
+    // Two separated chunks forming a two-word keyword (`Image Button`, `scroll-frame`).
+    if (c + 1 < chunks.length && keywords.includes(words.join("") + chunks[c + 1].join(""))) return true;
+  }
+  return false;
+}
+
 function isButtonName(name: string): boolean {
-  return /(^|[/_\-\s])(button|btn|cta|click|press)([/_\-\s]|$)/i.test(name);
+  // `@pressed` overlays (e.g. `LeaveButtonPressed @pressed`) must stay plain
+  // frames/images: as a GuiButton the overlay would steal the press from its host.
+  if (readPressedState(name)) return false;
+  return nameHasKeyword(name, ["button", "btn", "cta", "click", "press"]);
 }
 
 function isImageButtonName(name: string): boolean {
-  return /(^|[/_\-\s])(imagebutton|iconbutton|image-btn|icon-btn)([/_\-\s]|$)/i.test(name);
+  if (readPressedState(name)) return false;
+  return nameHasKeyword(name, ["imagebutton", "iconbutton", "imagebtn", "iconbtn"]);
 }
 
 function isScrollingName(name: string): boolean {
-  return /(^|[/_\-\s])(scroll|scrolling|scrollframe|scrollingframe)([/_\-\s]|$)/i.test(name);
+  return nameHasKeyword(name, ["scroll", "scrolling", "scrollframe", "scrollingframe"]);
 }
 
 // Maps `@anchor:<value>` tag in a Figma layer name to an AnchorPoint Vector2.
@@ -325,37 +474,179 @@ function readAnchorOverride(name: string): { x: number; y: number } | undefined 
 
 function readAnimationSpec(name: string): AnimationSpec | undefined {
   const spec: AnimationSpec = {};
-  const pattern = /@(?:animate:)?(hover|press|enter|leave):([a-z-]+)/gi;
+  const params: AnimationParams = {};
+  const pattern = new RegExp(`@(?:animate:)?(hover|press|enter|leave|idle):([a-z0-9-]+)${PARAM_PATTERN}`, "gi");
   let match: RegExpExecArray | null;
 
   while ((match = pattern.exec(name)) !== null) {
-    const trigger = match[1].toLowerCase() as "hover" | "press" | "enter" | "leave";
+    const trigger = match[1].toLowerCase() as "hover" | "press" | "enter" | "leave" | "idle";
     const value = match[2].toLowerCase();
-    // `leave` is the exit animation — scale/fade only, no tint channel.
+    const param = parseAnimationParam(match[3]);
+    const setParam = (key: string) => {
+      if (param) params[key] = param;
+    };
+
+    if (trigger === "idle") {
+      const idle = normalizeIdleEffect(value);
+      if (idle) {
+        spec.idle = [...(spec.idle ?? []).filter((existing) => existing !== idle), idle];
+        setParam(`idle:${idle}`);
+      }
+      continue;
+    }
+
+    // Tilt is its own channel on hover/press so it combines with scale + tint.
+    if ((trigger === "hover" || trigger === "press") && /^(tilt|rotate|turn)$/.test(value)) {
+      const key = trigger === "hover" ? "hoverTilt" : "pressTilt";
+      spec[key] = true;
+      setParam(key);
+      continue;
+    }
+
+    // `leave` is the exit animation — scale/fade/movement only, no tint channel.
     if (trigger !== "leave") {
       const tintEffect = normalizeTintEffect(value);
       if (tintEffect) {
         const tintKey = `${trigger}Tint` as "hoverTint" | "pressTint" | "enterTint";
         spec[tintKey] = tintEffect;
+        setParam(tintKey);
         continue;
       }
     }
-    const scaleEffect = normalizeAnimationEffect(value);
-    if (scaleEffect) {
-      spec[trigger] = scaleEffect;
+    const effect = normalizeAnimationEffect(value);
+    // Movement effects (slide-*, spin) only exist for enter/leave.
+    if (effect && (trigger === "enter" || trigger === "leave" || !isMovementEffect(effect))) {
+      spec[trigger] = effect;
+      setParam(trigger);
     }
   }
 
-  const hasAnything =
-    spec.hover || spec.press || spec.enter || spec.leave || spec.hoverTint || spec.pressTint || spec.enterTint;
-  if (/@animate\b/i.test(name) && !hasAnything) {
+  if (Object.keys(params).length > 0) {
+    spec.params = params;
+  }
+
+  if (/@animate\b/i.test(name) && !hasAnimationSpec(spec)) {
     spec.hover = "grow";
     spec.press = "shrink";
   }
 
-  return spec.hover || spec.press || spec.enter || spec.leave || spec.hoverTint || spec.pressTint || spec.enterTint
-    ? spec
-    : undefined;
+  return hasAnimationSpec(spec) ? spec : undefined;
+}
+
+// Optional bracket params right after an effect: `tilt[-50]`, `grow(110%)`,
+// `float[12px,3s]`. Captured as group 3 of the animation-tag regex.
+const PARAM_PATTERN = String.raw`(?:[\[(]([^\])@]*)[\])])?`;
+
+// Parses the bracket contents into an amount (number + unit) and an optional
+// period in seconds. Unknown tokens are ignored.
+function parseAnimationParam(raw: string | undefined): AnimationParam | undefined {
+  if (!raw) return undefined;
+  const param: AnimationParam = {};
+  for (const token of raw.split(/[,;\s]+/)) {
+    const match = /^([+-]?\d*\.?\d+)\s*(px|%|deg|°|x|s|ms)?$/i.exec(token.trim());
+    if (!match) continue;
+    const value = Number(match[1]);
+    const unit = (match[2] || "").toLowerCase();
+    if (!Number.isFinite(value)) continue;
+    if (unit === "s" || unit === "ms") {
+      const seconds = unit === "ms" ? value / 1000 : value;
+      if (seconds > 0) param.period = seconds;
+      continue;
+    }
+    param.amount = { value, unit: unit === "°" ? "deg" : (unit as Measure["unit"]) };
+  }
+  return param.amount || param.period ? param : undefined;
+}
+
+function hasAnimationSpec(spec: AnimationSpec): boolean {
+  return Boolean(
+    spec.hover ||
+      spec.press ||
+      spec.enter ||
+      spec.leave ||
+      spec.hoverTint ||
+      spec.pressTint ||
+      spec.enterTint ||
+      spec.hoverTilt ||
+      spec.pressTilt ||
+      (spec.idle && spec.idle.length > 0),
+  );
+}
+
+export function isMovementEffect(effect: AnimationEffect): boolean {
+  return effect === "spin" || effect.startsWith("slide-");
+}
+
+function normalizeIdleEffect(value: string): IdleEffect | undefined {
+  switch (value) {
+    case "pulse":
+    case "breathe":
+    case "heartbeat":
+      return "pulse";
+    case "float":
+    case "bob":
+    case "hover":
+      return "float";
+    case "spin":
+    case "rotate":
+      return "spin";
+    case "shake":
+      return "shake";
+    case "wiggle":
+    case "wobble":
+    case "jiggle":
+      return "wiggle";
+    default:
+      return undefined;
+  }
+}
+
+// `@stagger` / `@stagger:0.1` / `@stagger:pop` (combinable: `@stagger:pop @stagger:0.1`).
+function readStagger(name: string): UiNode["stagger"] {
+  const values = readTags(name, "stagger");
+  if (values.length === 0) {
+    return undefined;
+  }
+  let delay = 0.06;
+  let effect: AnimationEffect | undefined;
+  let param: AnimationParam | undefined;
+  for (const raw of values) {
+    const value = raw.replace(/s$/i, "");
+    const parsed = Number(value);
+    if (value !== "" && Number.isFinite(parsed)) {
+      delay = Math.max(0, Math.min(2, parsed));
+      continue;
+    }
+    // `pop[80%]` — the effect children get, with its own param.
+    const match = /^([a-z0-9-]+)(?:[[(]([^\])]*)[\])])?$/i.exec(raw);
+    const normalized = match ? normalizeAnimationEffect(match[1]) : undefined;
+    if (normalized && normalized !== "none") {
+      effect = normalized;
+      param = parseAnimationParam(match?.[2]);
+    }
+  }
+  return { delay, effect, param };
+}
+
+// Resolves a `@stagger` container into per-child delays. Children without their
+// own `@enter` get the stagger's effect (default `fade`), so `List @stagger` is
+// enough to reveal the items one by one. `@static` children are skipped.
+function applyStagger(node: UiNode): void {
+  if (!node.stagger) {
+    return;
+  }
+  let order = 0;
+  for (const child of node.children) {
+    if (child.animationStatic || !child.visible) {
+      continue;
+    }
+    if (!child.animation?.enter) {
+      const params = node.stagger.param ? { ...(child.animation?.params ?? {}), enter: node.stagger.param } : child.animation?.params;
+      child.animation = { ...(child.animation ?? {}), enter: node.stagger.effect ?? "fade", params };
+    }
+    child.enterDelay = Math.round(order * node.stagger.delay * 1000) / 1000;
+    order += 1;
+  }
 }
 
 function normalizeTintEffect(value: string): "lighten" | "darken" | undefined {
@@ -644,6 +935,24 @@ function normalizeAnimationEffect(value: string): AnimationEffect | undefined {
     case "fade":
     case "fade-in":
       return "fade";
+    case "slide-up":
+    case "slideup":
+    case "rise":
+      return "slide-up";
+    case "slide-down":
+    case "slidedown":
+    case "drop":
+      return "slide-down";
+    case "slide-left":
+    case "slideleft":
+      return "slide-left";
+    case "slide-right":
+    case "slideright":
+      return "slide-right";
+    case "spin":
+    case "spin-in":
+    case "rotate-in":
+      return "spin";
     case "none":
     case "off":
       return "none";
@@ -703,8 +1012,10 @@ function registerAsset(node: SceneNode, context: ExtractContext, reason: AssetRe
 
 export function cleanNodeName(name: string): string {
   const cleaned = name
-    .replace(/\s*@(?:animate:)?(?:hover|press|enter|leave):[a-z-]+/gi, "")
+    .replace(/\s*@(?:animate:)?(?:hover|press|enter|leave|idle):[a-z0-9-]+(?:[[(][^\])@]*[\])])?/gi, "")
     .replace(/\s*@animate\b/gi, "")
+    .replace(/\s*@(?:static|noanim|no-anim)\b/gi, "")
+    .replace(/\s*@stagger(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@pressed(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-panel|tab|panel|show|hide|toggle|visible|hidden)(?:[:=][^\s@]+)?/gi, "")
     .replace(/\s*@(?:tab-)?default\b/gi, "")
@@ -749,22 +1060,32 @@ function readStrokeAlign(node: SceneNode): "inside" | "outside" | "center" | und
   }
 }
 
-function readCornerRadius(node: SceneNode, context: ExtractContext): number | undefined {
+function readCornerRadius(node: SceneNode): number | undefined {
   if (!("cornerRadius" in node)) {
     return undefined;
   }
 
   const radius = node.cornerRadius;
-  if (radius === undefined) {
-    return undefined;
-  }
-
-  if (radius === figma.mixed) {
-    context.warnings.push(warn(node, "Mixed corner radii are exported as no UICorner."));
+  if (radius === undefined || radius === figma.mixed) {
     return undefined;
   }
 
   return round(radius);
+}
+
+// Mixed Figma corners → UICorner's per-corner radii (TopLeftRadius, …).
+function readCornerRadii(node: SceneNode): CornerRadiiValue | undefined {
+  if (!("cornerRadius" in node) || node.cornerRadius !== figma.mixed || !("topLeftRadius" in node)) {
+    return undefined;
+  }
+  const corners = node as unknown as { topLeftRadius: number; topRightRadius: number; bottomRightRadius: number; bottomLeftRadius: number };
+  const radii: CornerRadiiValue = {
+    topLeft: round(corners.topLeftRadius || 0),
+    topRight: round(corners.topRightRadius || 0),
+    bottomRight: round(corners.bottomRightRadius || 0),
+    bottomLeft: round(corners.bottomLeftRadius || 0),
+  };
+  return radii.topLeft + radii.topRight + radii.bottomRight + radii.bottomLeft > 0 ? radii : undefined;
 }
 
 // Reads `layoutSizingHorizontal` / `layoutSizingVertical` from a Figma node.
@@ -789,6 +1110,9 @@ function readLayout(node: SceneNode): LayoutValue | undefined {
   return {
     direction: node.layoutMode === "HORIZONTAL" ? "horizontal" : "vertical",
     itemSpacing: typeof node.itemSpacing === "number" ? round(node.itemSpacing) : 0,
+    wrap: "layoutWrap" in node && node.layoutWrap === "WRAP" ? true : undefined,
+    counterSpacing:
+      "counterAxisSpacing" in node && typeof node.counterAxisSpacing === "number" ? round(node.counterAxisSpacing) : undefined,
     paddingTop: round(node.paddingTop),
     paddingRight: round(node.paddingRight),
     paddingBottom: round(node.paddingBottom),
@@ -947,8 +1271,20 @@ function mapVerticalTextAlign(value: TextNode["textAlignVertical"]): TextValue["
 }
 
 function warnUnsupportedVisuals(node: SceneNode, uiNode: UiNode, context: ExtractContext): void {
-  if ("effects" in node && Array.isArray(node.effects) && node.effects.some((effect) => effect.visible !== false)) {
-    context.warnings.push(warn(node, "Effects such as shadows and blur need manual recreation or rasterization."));
+  // Drop/inner shadows become UIShadow (readShadows). Blurs have no Roblox UI
+  // equivalent yet (UI blur is on Roblox's roadmap).
+  if (
+    uiNode.kind !== "image" &&
+    uiNode.kind !== "image-button" &&
+    "effects" in node &&
+    Array.isArray(node.effects) &&
+    node.effects.some((effect) => effect.visible !== false && (effect.type === "LAYER_BLUR" || effect.type === "BACKGROUND_BLUR"))
+  ) {
+    context.warnings.push(warn(node, "Layer/background blur has no Roblox UI equivalent yet; recreate manually or rasterize."));
+  }
+
+  if (uiNode.layout?.wrap && uiNode.layout.counterSpacing !== undefined && uiNode.layout.counterSpacing !== uiNode.layout.itemSpacing) {
+    context.warnings.push(warn(node, "Wrapped Auto Layout: Roblox UIListLayout uses one Padding for items and lines; line spacing will equal item spacing."));
   }
 
   if ("isMask" in node && node.isMask) {

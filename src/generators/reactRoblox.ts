@@ -5,7 +5,6 @@ import type {
   ExportResult,
   ExportSettings,
   FigmaConstraintValue,
-  GradientPaintValue,
   LayoutAlign,
   LayoutValue,
   Rgba,
@@ -17,6 +16,36 @@ import type {
 import { requireExpression } from "./requireExpression";
 import { fontFaceExpression, isSingleLineHug, robloxLineHeight, robloxTextSize } from "../fonts";
 import { figmaRotationToRoblox, rotatedTopLeftOffset } from "./rotation";
+import {
+  childInherited,
+  constTerm,
+  effectFades,
+  effectiveInherited,
+  effectScaleParam,
+  paramDegrees,
+  paramFraction,
+  paramScale,
+  slideDistanceFor,
+  EMPTY_INHERITED,
+  fadeExpression,
+  IDLE_WAVE_LUAU,
+  idleOffsetTerms,
+  idleRotationTerms,
+  idleScaleTerms,
+  type Inherited,
+  mapTerm,
+  offsetExpression,
+  rotationExpression,
+  scaleExpression,
+  signalTerm,
+  slideVector,
+  spinAngle,
+  type Term,
+  tintExpression,
+  udim2OffsetExpr,
+  usesIdle,
+} from "./motion";
+import { flexItemProps, gradientProps, layoutFlexProps, perCornerProps, shadowProps, strokeBaseTransparency, strokeProps } from "./modifiers";
 
 type NormalizedSettings = ExportSettings;
 
@@ -26,6 +55,10 @@ type RenderContext = {
   parentHeight: number;
   isRoot: boolean;
   isStoryMode?: boolean;
+  // Animations cascading from ancestors (see motion.ts).
+  inherited?: Inherited;
+  // The parent's Auto Layout, for UIFlexItem on "Fill container" children.
+  parentLayout?: LayoutValue;
 };
 
 type AnimationPlan = {
@@ -62,7 +95,41 @@ type AnimationPlan = {
   // binding (`> 0` while it animates in/out) instead of a plain boolean, so an
   // exit animation can finish before the node is actually hidden.
   revealVisibleGetter?: string;
+  // Hover/press tilt: a rotation spring (degrees added to the base Rotation).
+  tiltBindingName?: string;
+  tiltSpringName?: string;
+  hoverTilt?: number;
+  pressTilt?: number;
+  // Enter/leave movement driven by `progressBinding` (0 hidden … 1 shown):
+  // the enter fade spring for mount animations, the presence spring for
+  // transitions. Vectors are design px; spins are degrees.
+  progressBinding?: string;
+  enterVector?: { x: number; y: number };
+  leaveVector?: { x: number; y: number };
+  enterSpin?: number;
+  leaveSpin?: number;
+  // Transitions only: Lua condition (state form) true while shown.
+  shownExpr?: string;
+  // Seconds before the mount animation starts (`@stagger`).
+  enterDelay?: number;
 };
+
+// Everything that animates one node's properties (own plan + cascade).
+type NodeMotion = {
+  fades: Term[];
+  tints: Term[];
+  hidden?: Term;
+  mirror?: Term;
+  scaleOwn: Term[];
+  scaleCounter: Term[];
+  offsets: Term[];
+  rotations: Term[];
+};
+
+const NO_MOTION: NodeMotion = { fades: [], tints: [], scaleOwn: [], scaleCounter: [], offsets: [], rotations: [] };
+
+// The idle clock binding (`local clock = useClock()`).
+const CLOCK = "clock";
 
 type TabGroupPlan = {
   group: string;
@@ -188,6 +255,8 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   enterScale: 0.96,
   hoverTintAmount: 0.15,
   pressTintAmount: 0.2,
+  slideDistance: 40,
+  tiltAngle: 6,
   videRequirePath: "@pkg/Vide",
   // Unused by the React target (helpers are inlined here), but required by the
   // shared ExportSettings type.
@@ -212,7 +281,8 @@ export function generateReactRoblox(document: UiDocument, rawSettings: ExportSet
   const hasCustomScrollbars = customScrollbarPlans.length > 0;
   const hasPressStates = pressPlans.hosts.size > 0;
   const hasTransitions = transition.plans.length > 0;
-  const usesRipple = animationPlans.size > 0 || hasSmoothPress(pressPlans);
+  const hasIdle = usesIdle(document.nodes, settings.animationProvider !== "none" && settings.animateTaggedNodes);
+  const usesRipple = hasSprings(animationPlans) || hasSmoothPress(pressPlans);
   const componentName = sanitizeIdentifier(settings.rootName || document.name || "App");
   const usesAutoScale = settings.autoScaleToDesign && document.width > 0 && document.height > 0;
   const lines: string[] = [];
@@ -250,6 +320,11 @@ export function generateReactRoblox(document: UiDocument, rawSettings: ExportSet
     lines.push(...renderAnimationHelpers());
   }
 
+  if (hasIdle) {
+    lines.push("");
+    lines.push(...renderIdleHelpers());
+  }
+
   if (usesAutoScale) {
     lines.push("");
     lines.push(...renderAutoScaleHelpers());
@@ -260,6 +335,10 @@ export function generateReactRoblox(document: UiDocument, rawSettings: ExportSet
   lines.push(indent(1, "props = props or {}"));
   if (usesAutoScale) {
     lines.push(indent(1, `local screenScale, screenScaleRef = useAutoScale(${round(document.width)}, ${round(document.height)})`));
+    lines.push("");
+  }
+  if (hasIdle) {
+    lines.push(indent(1, `local ${CLOCK} = useClock() -- drives @idle loops`));
     lines.push("");
   }
   if (hasCustomScrollbars) {
@@ -413,6 +492,8 @@ function normalizeSettings(settings: ExportSettings): NormalizedSettings {
     enterScale: clampNumber(settings.enterScale, 0.1, 3, DEFAULT_SETTINGS.enterScale),
     hoverTintAmount: clampNumber(settings.hoverTintAmount, 0, 1, DEFAULT_SETTINGS.hoverTintAmount),
     pressTintAmount: clampNumber(settings.pressTintAmount, 0, 1, DEFAULT_SETTINGS.pressTintAmount),
+    slideDistance: clampNumber(settings.slideDistance, 0, 2000, DEFAULT_SETTINGS.slideDistance),
+    tiltAngle: clampNumber(settings.tiltAngle, -90, 90, DEFAULT_SETTINGS.tiltAngle),
     videRequirePath: settings.videRequirePath || DEFAULT_SETTINGS.videRequirePath,
     reactRequirePath: settings.reactRequirePath || DEFAULT_SETTINGS.reactRequirePath,
     reactRobloxRequirePath: settings.reactRobloxRequirePath || DEFAULT_SETTINGS.reactRobloxRequirePath,
@@ -453,8 +534,9 @@ function collectTransitionPlans(
       } else {
         const enter = node.animation?.enter;
         const hasEnter = Boolean(enter);
-        const enterStartScale = enter ? getEnterInitialScale(enter, settings) : 1;
-        const leaveEndScale = leaveScaleFor(leave, settings);
+        const params = node.animation?.params;
+        const enterStartScale = enter ? effectScaleParam(enter, params?.enter, getEnterInitialScale(enter, settings)) : 1;
+        const leaveEndScale = effectScaleParam(leave, params?.leave, leaveScaleFor(leave, settings));
         const hasScale = enterStartScale !== 1 || leaveEndScale !== 1;
         const base = `${lowerFirst(sanitizeIdentifier(node.name || "Node"))}Reveal${index}`;
         index += 1;
@@ -493,6 +575,14 @@ function collectTransitionPlans(
           hoverScale: 1,
           pressScale: 1,
           hasInteraction: false,
+          // Slides/spins ride the presence spring; the direction depends on
+          // whether the node is currently entering or leaving.
+          progressBinding: presenceBinding,
+          enterVector: slideVector(enter, "enter", slideDistanceFor(enter, params?.enter, settings.slideDistance, node)),
+          leaveVector: slideVector(leave, "leave", slideDistanceFor(leave, params?.leave, settings.slideDistance, node)),
+          enterSpin: spinAngle(enter, "enter", params?.enter) || undefined,
+          leaveSpin: spinAngle(leave, "leave", params?.leave) || undefined,
+          shownExpr: visibility.shownExpr,
         });
       }
     }
@@ -745,40 +835,53 @@ function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings, sk
 
     const hoverEffect = tagged ? spec?.hover : undefined;
     const pressEffect = tagged ? spec?.press : undefined;
-    const enterEffect = tagged ? spec?.enter : undefined;
+    const enterEffect = tagged && spec?.enter !== "none" ? spec?.enter : undefined;
     const hoverTint = tagged ? spec?.hoverTint : undefined;
     const pressTint = tagged ? spec?.pressTint : undefined;
+    const idle = tagged ? spec?.idle : undefined;
 
-    const hasExplicitScale = Boolean(hoverEffect || pressEffect || enterEffect);
-    const hasScale = hasExplicitScale || useAutomatic;
+    // Scale channel: hover/press scale effects (or the automatic button
+    // animation) and scale-type enters. Slides/spins move/rotate instead.
+    const hasHoverPressScale = Boolean(hoverEffect || pressEffect) || useAutomatic;
+    const enterScales = Boolean(enterEffect && !isMovement(enterEffect));
+    const hasScale = hasHoverPressScale || enterScales;
 
-    const hoverTintGoal = tintGoal(hoverTint, settings.hoverTintAmount);
-    const pressTintGoal = tintGoal(pressTint, settings.pressTintAmount);
+    // Literal tag params (`grow[110%]`, `tilt[-50]`, `lighten[30%]`, …) override settings.
+    const params = tagged ? spec?.params : undefined;
+    const hoverTintGoal = tintGoal(hoverTint, paramFraction(params?.hoverTint, settings.hoverTintAmount));
+    const pressTintGoal = tintGoal(pressTint, paramFraction(params?.pressTint, settings.pressTintAmount));
     const hasTint = hoverTintGoal !== 0 || pressTintGoal !== 0;
 
-    if (hasScale || hasTint) {
+    const hoverTilt = tagged && spec?.hoverTilt ? paramDegrees(params?.hoverTilt, settings.tiltAngle) : 0;
+    const pressTilt = tagged && spec?.pressTilt ? paramDegrees(params?.pressTilt, -settings.tiltAngle) : 0;
+    const hasTilt = hoverTilt !== 0 || pressTilt !== 0;
+
+    // Enter progress spring (0 → 1): drives fade and slide/spin movement.
+    const hasEnterProgress = effectFades(enterEffect);
+    const hasIdle = Boolean(idle && idle.length > 0);
+
+    if (hasScale || hasTint || hasTilt || hasEnterProgress || hasIdle) {
       const baseName = sanitizeIdentifier(node.name || node.kind || "Node");
       const variableBase = `${lowerFirst(baseName)}Motion${index}`;
       index += 1;
 
       const hoverScale = !hasScale ? 1
-        : hoverEffect ? scaleForEffect(hoverEffect, "hover", settings)
+        : hoverEffect ? paramScale(params?.hover, scaleForEffect(hoverEffect, "hover", settings))
         : useAutomatic ? settings.hoverScale
         : 1;
       const pressScale = !hasScale ? 1
-        : pressEffect ? scaleForEffect(pressEffect, "press", settings)
+        : pressEffect ? paramScale(params?.press, scaleForEffect(pressEffect, "press", settings))
         : useAutomatic ? settings.pressScale
         : 1;
-      const initialScale = hasScale && enterEffect
-        ? getEnterInitialScale(enterEffect, settings)
-        : 1;
+      const initialScale = enterScales ? effectScaleParam(enterEffect, params?.enter, getEnterInitialScale(enterEffect, settings)) : 1;
+      const fadeBindingName = hasEnterProgress ? `${variableBase}Fade` : undefined;
 
       plans.set(node.id, {
         nodeId: node.id,
         bindingName: hasScale ? `${variableBase}Scale` : "",
         springName: hasScale ? `${variableBase}ScaleSpring` : "",
-        fadeBindingName: hasScale && enterEffect === "fade" ? `${variableBase}Fade` : undefined,
-        fadeSpringName: hasScale && enterEffect === "fade" ? `${variableBase}FadeSpring` : undefined,
+        fadeBindingName,
+        fadeSpringName: hasEnterProgress ? `${variableBase}FadeSpring` : undefined,
         tintBindingName: hasTint ? `${variableBase}Tint` : undefined,
         tintSpringName: hasTint ? `${variableBase}TintSpring` : undefined,
         hoverTintGoal,
@@ -789,8 +892,17 @@ function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings, sk
         restScale: 1,
         hoverScale,
         pressScale,
-        hasInteraction: hasScale || hasTint,
-        enterEffect: hasScale ? enterEffect : undefined,
+        // Only nodes that react to hover/press get Active + a GuiState handler.
+        hasInteraction: (hasScale && (hoverScale !== 1 || pressScale !== 1)) || hasTint || hasTilt,
+        enterEffect,
+        tiltBindingName: hasTilt ? `${variableBase}Tilt` : undefined,
+        tiltSpringName: hasTilt ? `${variableBase}TiltSpring` : undefined,
+        hoverTilt,
+        pressTilt,
+        progressBinding: fadeBindingName,
+        enterVector: slideVector(enterEffect, "enter", slideDistanceFor(enterEffect, params?.enter, settings.slideDistance, node)),
+        enterSpin: spinAngle(enterEffect, "enter", params?.enter) || undefined,
+        enterDelay: node.enterDelay,
       });
     }
 
@@ -1151,13 +1263,23 @@ function renderAutoScaleHelpers(): string[] {
     "        if not target or not target:IsA(\"GuiObject\") then return end",
     "",
     "        local strokes = {}   -- UIStroke -> original Thickness",
-    "        local corners = {}   -- UICorner -> original CornerRadius (UDim)",
+    "        local corners = {}   -- UICorner -> original per-corner radii (UDim)",
     "        local function register(child)",
     "            if child:IsA(\"UIStroke\") and not strokes[child] then",
     "                strokes[child] = child.Thickness",
     "            elseif child:IsA(\"UICorner\") and not corners[child] then",
-    "                corners[child] = child.CornerRadius",
+    "                -- Kept per corner: writing CornerRadius would overwrite all",
+    "                -- four with the top-left value.",
+    "                corners[child] = {",
+    "                    topLeft = child.TopLeftRadius,",
+    "                    topRight = child.TopRightRadius,",
+    "                    bottomRight = child.BottomRightRadius,",
+    "                    bottomLeft = child.BottomLeftRadius,",
+    "                }",
     "            end",
+    "        end",
+    "        local function scaled(original, factor)",
+    "            return UDim.new(original.Scale, original.Offset * factor)",
     "        end",
     "        local function applyScale()",
     "            local size = target.AbsoluteSize",
@@ -1172,7 +1294,10 @@ function renderAutoScaleHelpers(): string[] {
     "            end",
     "            for corner, original in pairs(corners) do",
     "                if corner.Parent then",
-    "                    corner.CornerRadius = UDim.new(original.Scale, original.Offset * factor)",
+    "                    corner.TopLeftRadius = scaled(original.topLeft, factor)",
+    "                    corner.TopRightRadius = scaled(original.topRight, factor)",
+    "                    corner.BottomRightRadius = scaled(original.bottomRight, factor)",
+    "                    corner.BottomLeftRadius = scaled(original.bottomLeft, factor)",
     "                else",
     "                    corners[corner] = nil",
     "                end",
@@ -1255,6 +1380,22 @@ function renderAnimationHelpers(): string[] {
 function renderAnimationLocals(plans: Map<string, AnimationPlan>, level: number): string[] {
   const lines: string[] = [];
 
+  // Mount animation start; `@stagger` children wait `delay` seconds first.
+  const startGoal = (spring: string, goal: number, delay: number | undefined) => {
+    lines.push(indent(level, "React.useEffect(function()"));
+    if (delay && delay > 0) {
+      lines.push(indent(level + 1, `local thread = task.delay(${round(delay, 3)}, function()`));
+      lines.push(indent(level + 2, `${spring}:setGoal(${round(goal, 3)})`));
+      lines.push(indent(level + 1, "end)"));
+      lines.push(indent(level + 1, "return function()"));
+      lines.push(indent(level + 2, "task.cancel(thread)"));
+      lines.push(indent(level + 1, "end"));
+    } else {
+      lines.push(indent(level + 1, `${spring}:setGoal(${round(goal, 3)})`));
+    }
+    lines.push(indent(level, "end, {})"));
+  };
+
   plans.forEach((plan) => {
     // Transition nodes declare their springs in renderTransitionLocals.
     if (plan.revealVisibleGetter) {
@@ -1263,23 +1404,59 @@ function renderAnimationLocals(plans: Map<string, AnimationPlan>, level: number)
     if (plan.hasScale) {
       lines.push(indent(level, `local ${plan.bindingName}, ${plan.springName} = useRippleSpring(${round(plan.initialScale, 3)})`));
       if (plan.initialScale !== plan.restScale) {
-        lines.push(indent(level, "React.useEffect(function()"));
-        lines.push(indent(level + 1, `${plan.springName}:setGoal(${round(plan.restScale, 3)})`));
-        lines.push(indent(level, "end, {})"));
+        startGoal(plan.springName, plan.restScale, plan.enterDelay);
       }
-      if (plan.fadeBindingName && plan.fadeSpringName) {
-        lines.push(indent(level, `local ${plan.fadeBindingName}, ${plan.fadeSpringName} = useRippleSpring(0)`));
-        lines.push(indent(level, "React.useEffect(function()"));
-        lines.push(indent(level + 1, `${plan.fadeSpringName}:setGoal(1)`));
-        lines.push(indent(level, "end, {})"));
-      }
+    }
+    if (plan.fadeBindingName && plan.fadeSpringName) {
+      lines.push(indent(level, `local ${plan.fadeBindingName}, ${plan.fadeSpringName} = useRippleSpring(0)`));
+      startGoal(plan.fadeSpringName, 1, plan.enterDelay);
     }
     if (plan.hasTint && plan.tintBindingName && plan.tintSpringName) {
       lines.push(indent(level, `local ${plan.tintBindingName}, ${plan.tintSpringName} = useRippleSpring(0)`));
     }
+    if (plan.tiltBindingName && plan.tiltSpringName) {
+      lines.push(indent(level, `local ${plan.tiltBindingName}, ${plan.tiltSpringName} = useRippleSpring(0)`));
+    }
   });
 
   return lines;
+}
+
+// Seconds since mount as a binding (drives @idle loops) + the idle waves.
+function renderIdleHelpers(): string[] {
+  return [
+    "local RunService = game:GetService(\"RunService\")",
+    "",
+    "local function useClock()",
+    "    local time, setTime = React.useBinding(0)",
+    "    React.useEffect(function()",
+    "        local start = os.clock()",
+    "        local connection = RunService.Heartbeat:Connect(function()",
+    "            setTime(os.clock() - start)",
+    "        end)",
+    "        return function()",
+    "            connection:Disconnect()",
+    "        end",
+    "    end, {})",
+    "    return time",
+    "end",
+    "",
+    ...IDLE_WAVE_LUAU,
+  ];
+}
+
+function isMovement(effect: AnimationEffect): boolean {
+  return effect === "spin" || effect.startsWith("slide-");
+}
+
+// Ripple is needed when any plan owns a spring (idle-only plans don't).
+function hasSprings(plans: Map<string, AnimationPlan>): boolean {
+  for (const plan of plans.values()) {
+    if (plan.hasScale || plan.hasTint || plan.tiltSpringName || plan.fadeBindingName || plan.revealVisibleGetter) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function renderChildElement(
@@ -1333,14 +1510,92 @@ function renderElement(
     ? animationPlans.get(node.id)
     : withPressHide(withPressFade(animationPlans.get(node.id), pressVariantPlan), pressHostPlan);
   const className = isPressGroup ? "CanvasGroup" : getRobloxClass(node);
+  const resolved = resolveMotion(node, animationPlan, animationPlans.get(node.id), context, settings);
 
   lines.push(indent(level, `e("${className}", {`));
-  lines.push(...renderProps(node, level + 1, context, settings, animationPlan, interactionPlans, customRefs, pressHostPlan, pressVariantPlan));
+  lines.push(...renderProps(node, level + 1, context, settings, animationPlan, interactionPlans, customRefs, pressHostPlan, pressVariantPlan, resolved.motion));
   lines.push(...renderPressGroupTransparency(level + 1, pressHostPlan, pressVariantPlan, isGroupHost, isGroupVariant));
   lines.push(indent(level, "}, {"));
-  renderReactChildren(node, level + 1, context, settings, animationPlans, interactionPlans, customScrollbarPlans, customRefs, animationPlan, pressPlans).forEach((line) => lines.push(line));
+  renderReactChildren(node, level + 1, context, settings, animationPlans, interactionPlans, customScrollbarPlans, customRefs, resolved, pressPlans).forEach((line) => lines.push(line));
   lines.push(indent(level, "})"));
   return lines;
+}
+
+// Resolves everything that animates this node's properties — its own plan plus
+// what animated ancestors cascade onto it — and what its children inherit.
+// `plan` is the effective plan (press fade/hide merged in); `rawPlan` is the
+// node's own animation only, which is what cascades to children.
+function resolveMotion(
+  node: UiNode,
+  plan: AnimationPlan | undefined,
+  rawPlan: AnimationPlan | undefined,
+  context: RenderContext,
+  settings: NormalizedSettings,
+): { motion: NodeMotion; children: Inherited } {
+  const inherited = context.inherited ?? EMPTY_INHERITED;
+  const mine = effectiveInherited(node, inherited);
+  const idle = settings.animationProvider !== "none" && settings.animateTaggedNodes ? node.animation?.idle : undefined;
+
+  const ownFade = plan?.fadeBindingName ? signalTerm(plan.fadeBindingName) : undefined;
+  const ownTint = plan?.tintBindingName ? signalTerm(plan.tintBindingName) : undefined;
+  const ownScales: Term[] = [
+    ...(plan?.hasScale && plan.bindingName ? [signalTerm(plan.bindingName)] : []),
+    ...idleScaleTerms(CLOCK, idle, node.animation?.params),
+  ];
+
+  // Movement needs Position, which a layout-managed child doesn't emit.
+  const canMove = !context.parentHasLayout;
+  const offsets: Term[] = [];
+  const rotations: Term[] = [];
+  const progress = plan?.progressBinding;
+  if (progress && plan) {
+    const zero = { x: 0, y: 0 };
+    const offsetFor = (vector: { x: number; y: number } | undefined, p: string) =>
+      udim2OffsetExpr(vector ?? zero, `(1 - ${p})`, context.parentWidth, context.parentHeight, settings.sizingMode);
+    if (canMove && (plan.enterVector || plan.leaveVector)) {
+      offsets.push(
+        plan.shownExpr
+          ? mapTerm(progress, (p) => `((${plan.shownExpr}) and ${offsetFor(plan.enterVector, p)} or ${offsetFor(plan.leaveVector, p)})`)
+          : mapTerm(progress, (p) => offsetFor(plan.enterVector, p)),
+      );
+    }
+    if (plan.enterSpin || plan.leaveSpin) {
+      const enterSpin = plan.enterSpin ?? 0;
+      const leaveSpin = plan.leaveSpin ?? 0;
+      rotations.push(
+        plan.shownExpr
+          ? mapTerm(progress, (p) => `((${plan.shownExpr}) and ${enterSpin} or ${leaveSpin}) * (1 - ${p})`)
+          : mapTerm(progress, (p) => `${enterSpin} * (1 - ${p})`),
+      );
+    }
+  }
+  if (canMove) {
+    offsets.push(...idleOffsetTerms(CLOCK, idle, node.animation?.params, node, context.parentWidth, context.parentHeight, settings.sizingMode));
+  }
+  if (plan?.tiltBindingName) {
+    rotations.push(signalTerm(plan.tiltBindingName));
+  }
+  rotations.push(...idleRotationTerms(CLOCK, idle, node.animation?.params));
+
+  const motion: NodeMotion = {
+    fades: ownFade ? [ownFade, ...mine.fades] : mine.fades,
+    tints: ownTint ? [ownTint, ...mine.tints] : mine.tints,
+    // Instant press host: a React state var (not a binding) — inlined.
+    hidden: plan?.pressHideVariable ? constTerm(plan.pressHideVariable) : undefined,
+    mirror: plan?.pressHideFadeBinding ? signalTerm(plan.pressHideFadeBinding) : undefined,
+    scaleOwn: ownScales,
+    scaleCounter: mine.scales,
+    offsets,
+    rotations,
+  };
+
+  const children = childInherited(node, inherited, {
+    fade: rawPlan?.fadeBindingName ? signalTerm(rawPlan.fadeBindingName) : undefined,
+    tint: rawPlan?.tintBindingName ? signalTerm(rawPlan.tintBindingName) : undefined,
+    scales: ownScales,
+  });
+
+  return { motion, children };
 }
 
 function renderCustomScrollingFrameElement(
@@ -1359,9 +1614,10 @@ function renderCustomScrollingFrameElement(
   const animationPlan = animationPlans.get(node.id);
   const contentChildren = node.children.filter((child) => !isCustomScrollbarTrack(child));
   const trackIds = new Set(plan.tracks.map((track) => track.trackNodeId));
+  const resolved = resolveMotion(node, animationPlan, animationPlan, context, settings);
 
   lines.push(indent(level, "e(\"Frame\", {"));
-  lines.push(...renderWrapperFrameProps(node, level + 1, context, settings, interactionPlans));
+  lines.push(...renderWrapperFrameProps(node, level + 1, context, settings, interactionPlans, resolved.motion));
   lines.push(indent(level + 1, "BackgroundTransparency = 1,"));
   lines.push(indent(level, "}, {"));
   lines.push(indent(level + 1, "GeneratedScroller = e(\"ScrollingFrame\", {"));
@@ -1372,7 +1628,7 @@ function renderCustomScrollingFrameElement(
   lines.push(indent(level + 2, "LayoutOrder = 1,"));
   lines.push(indent(level + 2, `ZIndex = ${Math.max(1, node.zIndex)},`));
   lines.push(indent(level + 2, "ClipsDescendants = true,"));
-  lines.push(...renderVisualProps(node, level + 2, settings, animationPlan));
+  lines.push(...renderVisualProps(node, level + 2, settings, resolved.motion));
   lines.push(...renderScrollingFrameProps(node, level + 2, true));
   lines.push(...renderAnimationEventProps(node, level + 2, animationPlan, pressPlans.hosts.get(node.id)));
   lines.push(...renderInteractionEventProps(node, level + 2, interactionPlans));
@@ -1383,13 +1639,14 @@ function renderCustomScrollingFrameElement(
       children: contentChildren,
     },
     level + 2,
-    context,
+    // The outer wrapper is the layout child, so no UIFlexItem on the scroller.
+    { ...context, parentLayout: undefined },
     settings,
     animationPlans,
     interactionPlans,
     customScrollbarPlans,
     customRefs,
-    animationPlan,
+    resolved,
     pressPlans,
   ).forEach((line) => lines.push(line));
   lines.push(indent(level + 1, "}),"));
@@ -1406,6 +1663,7 @@ function renderCustomScrollingFrameElement(
             parentWidth: Math.max(1, node.width),
             parentHeight: Math.max(1, node.height),
             isRoot: false,
+            inherited: resolved.children,
           },
           settings,
           animationPlans,
@@ -1430,43 +1688,56 @@ function renderReactChildren(
   interactionPlans: InteractionPlans,
   customScrollbarPlans: CustomScrollbarPlan[],
   customRefs: Map<string, string>,
-  animationPlan: AnimationPlan | undefined,
+  resolved: { motion: NodeMotion; children: Inherited },
   pressPlans: PressPlans,
 ): string[] {
   const lines: string[] = [];
-
-  // No UIScale wrapper here — that would double-scale together with
-  // UDim2.fromScale sizes. Instead screenScale (set by the useAutoScale hook
-  // through the root frame's ref) is used to bind individual pixel-based
-  // properties (UIStroke.Thickness, UICorner.CornerRadius, padding offsets).
-
-  if (animationPlan?.hasScale) {
-    lines.push(indent(level, "GeneratedScale = e(\"UIScale\", {"));
-    lines.push(indent(level + 1, `Scale = ${animationPlan.bindingName},`));
+  const motion = resolved.motion;
+  const instance = (key: string, className: string, props: string[]) => {
+    lines.push(indent(level, `${key} = e("${className}", {`));
+    props.forEach((prop) => lines.push(indent(level + 1, prop)));
     lines.push(indent(level, "}),"));
+  };
+
+  // No UIScale wrapper for auto-scale here — that would double-scale together
+  // with UDim2.fromScale sizes. Instead screenScale (set by the useAutoScale
+  // hook through the root frame's ref) binds individual pixel-based props.
+
+  // Own scale animation × idle pulse, divided by the ancestors' scale for a
+  // `@static` node so it keeps its size while the parent animates.
+  const scale = scaleExpression("react", motion.scaleOwn, motion.scaleCounter);
+  if (scale) {
+    instance("GeneratedScale", "UIScale", [`Scale = ${scale},`]);
   }
 
   const scaled = autoScaleEnabledFor(context, settings);
 
-  if (node.cornerRadius && node.cornerRadius > 0) {
-    lines.push(indent(level, "GeneratedCorner = e(\"UICorner\", {"));
-    lines.push(indent(level + 1, `CornerRadius = ${cornerScaleUDim(node.cornerRadius)},`));
-    lines.push(indent(level, "}),"));
+  const corners = perCornerProps(node);
+  if (corners) {
+    instance("GeneratedCorner", "UICorner", corners);
+  } else if (node.cornerRadius && node.cornerRadius > 0) {
+    instance("GeneratedCorner", "UICorner", [`CornerRadius = ${cornerScaleUDim(node.cornerRadius)},`]);
   }
 
-  const stroke = node.strokes[0];
-  if (stroke && node.strokeWeight && node.strokeWeight > 0) {
-    // Plain design pixels — useAutoScale's stroke effect rescales every
-    // UIStroke descendant of the root on mount and on viewport changes.
-    lines.push(indent(level, "GeneratedStroke = e(\"UIStroke\", {"));
-    lines.push(indent(level + 1, `Color = ${color3(stroke.color)},`));
-    lines.push(indent(level + 1, `Transparency = ${transparency(stroke.color.a)},`));
-    lines.push(indent(level + 1, `Thickness = ${round(node.strokeWeight)},`));
-    lines.push(indent(level, "}),"));
+  // Plain design pixels — useAutoScale's walker rescales every UIStroke
+  // descendant of the root on mount and on viewport changes.
+  const stroke = strokeProps(node, renderTransparency(strokeBaseTransparency(node), { ...motion, hidden: undefined, mirror: undefined }));
+  if (stroke) {
+    instance("GeneratedStroke", "UIStroke", stroke);
   }
+
+  (node.shadows ?? []).forEach((shadow, index) => {
+    instance(`GeneratedShadow${index + 1}`, "UIShadow", shadowProps(node, shadow, index, scaled, (base) => renderTransparency(base, motion)));
+  });
 
   if (settings.includeGradients && node.gradients.length > 0) {
-    lines.push(...renderGradientChild(node.gradients[0], level));
+    instance("GeneratedGradient", "UIGradient", gradientProps(node.gradients[0]));
+  }
+
+  // "Fill container" inside Auto Layout → Roblox Flex item.
+  const flexItem = flexItemProps(node, context.parentLayout);
+  if (flexItem) {
+    instance("GeneratedFlexItem", "UIFlexItem", flexItem);
   }
 
   if (shouldRenderAspectRatio(node, settings)) {
@@ -1515,6 +1786,8 @@ function renderReactChildren(
           parentWidth: Math.max(1, node.width),
           parentHeight: Math.max(1, node.height),
           isRoot: false,
+          inherited: resolved.children,
+          parentLayout: node.layout && settings.includeLayout ? node.layout : undefined,
         },
         settings,
         animationPlans,
@@ -1539,6 +1812,7 @@ function renderProps(
   customRefs: Map<string, string>,
   pressHostPlan: PressStatePlan | undefined,
   pressVariantPlan: PressStatePlan | undefined,
+  motion: NodeMotion = NO_MOTION,
 ): string[] {
   const lines: string[] = [];
   const anchor = getAnchor(node, settings, context);
@@ -1567,13 +1841,7 @@ function renderProps(
     lines.push(indent(level, `AnchorPoint = Vector2.new(${round(anchor.x)}, ${round(anchor.y)}),`));
   }
 
-  if (!context.parentHasLayout) {
-    lines.push(indent(level, `Position = ${renderPosition(node, context, settings, anchor)},`));
-  }
-
-  if (node.rotation !== 0) {
-    lines.push(indent(level, `Rotation = ${round(figmaRotationToRoblox(node.rotation))},`));
-  }
+  lines.push(...renderPositionRotation(node, level, context, settings, anchor, motion));
 
   lines.push(indent(level, `LayoutOrder = ${node.zIndex},`));
   lines.push(indent(level, `ZIndex = ${Math.max(1, node.zIndex)},`));
@@ -1598,10 +1866,30 @@ function renderProps(
     lines.push(indent(level, "ClipsDescendants = true,"));
   }
 
-  lines.push(...renderVisualProps(node, level, settings, animationPlan));
-  lines.push(...renderClassProps(node, level, settings, animationPlan));
+  lines.push(...renderVisualProps(node, level, settings, motion));
+  lines.push(...renderClassProps(node, level, settings, motion));
   lines.push(...renderAnimationEventProps(node, level, animationPlan, pressHostPlan));
   lines.push(...renderInteractionEventProps(node, level, interactionPlans));
+  return lines;
+}
+
+// Position (+ slide / idle offsets) and Rotation (+ tilt / spin / idle).
+function renderPositionRotation(
+  node: UiNode,
+  level: number,
+  context: RenderContext,
+  settings: NormalizedSettings,
+  anchor: { x: number; y: number },
+  motion: NodeMotion,
+): string[] {
+  const lines: string[] = [];
+  if (!context.parentHasLayout) {
+    lines.push(indent(level, `Position = ${offsetExpression("react", renderPosition(node, context, settings, anchor), motion.offsets)},`));
+  }
+  const rotation = rotationExpression("react", node.rotation !== 0 ? round(figmaRotationToRoblox(node.rotation)) : 0, motion.rotations);
+  if (rotation !== undefined) {
+    lines.push(indent(level, `Rotation = ${rotation},`));
+  }
   return lines;
 }
 
@@ -1611,6 +1899,7 @@ function renderWrapperFrameProps(
   context: RenderContext,
   settings: NormalizedSettings,
   interactionPlans: InteractionPlans,
+  motion: NodeMotion = NO_MOTION,
 ): string[] {
   const lines: string[] = [];
   const anchor = getAnchor(node, settings, context);
@@ -1632,13 +1921,7 @@ function renderWrapperFrameProps(
     lines.push(indent(level, `AnchorPoint = Vector2.new(${round(anchor.x)}, ${round(anchor.y)}),`));
   }
 
-  if (!context.parentHasLayout) {
-    lines.push(indent(level, `Position = ${renderPosition(node, context, settings, anchor)},`));
-  }
-
-  if (node.rotation !== 0) {
-    lines.push(indent(level, `Rotation = ${round(figmaRotationToRoblox(node.rotation))},`));
-  }
+  lines.push(...renderPositionRotation(node, level, context, settings, anchor, motion));
 
   lines.push(indent(level, `LayoutOrder = ${node.zIndex},`));
   lines.push(indent(level, `ZIndex = ${Math.max(1, node.zIndex)},`));
@@ -1660,7 +1943,7 @@ function renderVisualProps(
   node: UiNode,
   level: number,
   settings: NormalizedSettings,
-  animationPlan: AnimationPlan | undefined,
+  motion: NodeMotion,
 ): string[] {
   const lines: string[] = [];
   const fill = node.fills[0];
@@ -1674,12 +1957,16 @@ function renderVisualProps(
 
   if (node.kind === "image" || node.kind === "image-button") {
     if (fill) {
-      lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(fill.color, animationPlan)},`));
-      lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(backgroundTransparency, animationPlan)},`));
+      lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(fill.color, motion)},`));
+      lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(backgroundTransparency, motion)},`));
     } else {
       lines.push(indent(level, "BackgroundTransparency = 1,"));
     }
-    lines.push(indent(level, `ImageTransparency = ${renderTransparency(transparency(node.opacity), animationPlan)},`));
+    lines.push(indent(level, `ImageTransparency = ${renderTransparency(transparency(node.opacity), motion)},`));
+    // Hover/press tints (own or cascading from a parent button) recolor the image.
+    if (motion.tints.length > 0) {
+      lines.push(indent(level, `ImageColor3 = ${renderBackgroundColor(WHITE_COLOR, motion)},`));
+    }
     lines.push(indent(level, "ScaleType = Enum.ScaleType.Fit,"));
     if (node.assetKey) {
       lines.push(indent(level, `Image = ASSETS[${luaString(assetLookupKey(node.assetKey, settings))}],`));
@@ -1688,16 +1975,16 @@ function renderVisualProps(
   }
 
   if (fill) {
-    lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(fill.color, animationPlan)},`));
-    lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(backgroundTransparency, animationPlan)},`));
+    lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(fill.color, motion)},`));
+    lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(backgroundTransparency, motion)},`));
   } else if (hasGradient) {
     // No solid fill, only a UIGradient. The gradient's Color stops are
     // multiplied by BackgroundColor3 at render time, so keeping it white shows
     // the true colors — and a tint spring can darken/lighten the whole
     // gradient by lerping the multiplier away from white. Route the white
     // through renderBackgroundColor so the tint reactivity gets injected.
-    lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(WHITE_COLOR, animationPlan)},`));
-    lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(0, animationPlan)},`));
+    lines.push(indent(level, `BackgroundColor3 = ${renderBackgroundColor(WHITE_COLOR, motion)},`));
+    lines.push(indent(level, `BackgroundTransparency = ${renderTransparency(0, motion)},`));
   } else {
     lines.push(indent(level, "BackgroundTransparency = 1,"));
   }
@@ -1710,11 +1997,11 @@ function renderClassProps(
   node: UiNode,
   level: number,
   settings: NormalizedSettings,
-  animationPlan: AnimationPlan | undefined,
+  motion: NodeMotion,
 ): string[] {
   if (node.kind === "text") {
     const hasGradient = settings.includeGradients && node.gradients.length > 0;
-    return renderTextProps(node.text, level, settings, animationPlan, hasGradient);
+    return renderTextProps(node.text, level, settings, motion, hasGradient);
   }
 
   if (node.kind === "button") {
@@ -1751,7 +2038,7 @@ function renderTextProps(
   text: TextValue | undefined,
   level: number,
   settings: NormalizedSettings,
-  animationPlan: AnimationPlan | undefined,
+  motion: NodeMotion,
   hasGradient: boolean,
 ): string[] {
   if (!text) {
@@ -1774,15 +2061,18 @@ function renderTextProps(
   ];
 
   if (text.color) {
-    lines.push(indent(level, `TextColor3 = ${color3(text.color)},`));
-    lines.push(indent(level, `TextTransparency = ${renderTransparency(transparency(text.color.a), animationPlan)},`));
+    // Tints (own or from a parent button) recolor the text itself — a text
+    // layer's background is transparent.
+    lines.push(indent(level, `TextColor3 = ${renderBackgroundColor(text.color, motion)},`));
+    lines.push(indent(level, `TextTransparency = ${renderTransparency(transparency(text.color.a), motion)},`));
   } else if (hasGradient) {
     // Roblox UIGradient on a TextLabel multiplies the gradient stops by
     // TextColor3. Default TextColor3 is black (0,0,0), which would multiply
     // the whole gradient to black. Force white so the gradient renders its
     // true colors. (Figma text with only a gradient fill has no solid color,
     // so text.color is undefined here.)
-    lines.push(indent(level, "TextColor3 = Color3.fromRGB(255, 255, 255),"));
+    lines.push(indent(level, `TextColor3 = ${renderBackgroundColor(WHITE_COLOR, motion)},`));
+    lines.push(indent(level, `TextTransparency = ${renderTransparency(0, motion)},`));
   }
 
   const lineHeight = robloxLineHeight(text);
@@ -1825,6 +2115,7 @@ function renderAnimationEventProps(
 
   const scaleSpring = animates && animationPlan!.hasScale ? animationPlan!.springName : undefined;
   const tintSpring = animates && animationPlan!.hasTint ? animationPlan!.tintSpringName : undefined;
+  const tiltSpring = animates ? animationPlan!.tiltSpringName : undefined;
 
   lines.push(indent(level, "[React.Change.GuiState] = function(rbx)"));
   lines.push(indent(level + 1, "if rbx.GuiState == Enum.GuiState.Press then"));
@@ -1833,6 +2124,9 @@ function renderAnimationEventProps(
   }
   if (tintSpring) {
     lines.push(indent(level + 2, `${tintSpring}:setGoal(${round(animationPlan!.pressTintGoal, 3)})`));
+  }
+  if (tiltSpring) {
+    lines.push(indent(level + 2, `${tiltSpring}:setGoal(${round(animationPlan!.pressTilt || animationPlan!.hoverTilt || 0, 2)})`));
   }
   if (pressHostPlan) {
     lines.push(...pressSetLines(pressHostPlan, level + 2, true));
@@ -1844,6 +2138,9 @@ function renderAnimationEventProps(
   if (tintSpring) {
     lines.push(indent(level + 2, `${tintSpring}:setGoal(${round(animationPlan!.hoverTintGoal, 3)})`));
   }
+  if (tiltSpring) {
+    lines.push(indent(level + 2, `${tiltSpring}:setGoal(${round(animationPlan!.hoverTilt || 0, 2)})`));
+  }
   if (pressHostPlan) {
     lines.push(...pressSetLines(pressHostPlan, level + 2, false));
   }
@@ -1853,6 +2150,9 @@ function renderAnimationEventProps(
   }
   if (tintSpring) {
     lines.push(indent(level + 2, `${tintSpring}:setGoal(0)`));
+  }
+  if (tiltSpring) {
+    lines.push(indent(level + 2, `${tiltSpring}:setGoal(0)`));
   }
   if (pressHostPlan) {
     lines.push(...pressSetLines(pressHostPlan, level + 2, false));
@@ -1984,39 +2284,11 @@ function getRobloxClass(node: UiNode): "Frame" | "TextLabel" | "ImageLabel" | "T
   }
 }
 
-// Roblox UIStroke always draws OUTWARD, so a Figma inside/center stroke renders
-// `thickness` (or half) larger than the design and can overflow its parent.
-// Inset the box by the part of the stroke that would poke out so the rendered
-// outer edge matches Figma. Leaf-only — insetting a container would shift its
-// children (which are positioned against the un-inset size).
-function strokeInsetPx(node: UiNode): number {
-  if (node.children.length > 0) {
-    return 0;
-  }
-  const stroke = node.strokes[0];
-  if (!stroke || !node.strokeWeight || node.strokeWeight <= 0) {
-    return 0;
-  }
-  if (node.strokeAlign === "inside") {
-    return node.strokeWeight;
-  }
-  if (node.strokeAlign === "center") {
-    return node.strokeWeight / 2;
-  }
-  return 0;
-}
-
+// The element's box is exactly the Figma box: stroke alignment is handled by
+// UIStroke.BorderStrokePosition (see modifiers.ts strokeProps), so inside /
+// center strokes no longer need the element shrunk to compensate.
 function effectiveBox(node: UiNode): { x: number; y: number; width: number; height: number } {
-  const inset = strokeInsetPx(node);
-  if (inset <= 0) {
-    return { x: node.x, y: node.y, width: node.width, height: node.height };
-  }
-  return {
-    x: node.x + inset,
-    y: node.y + inset,
-    width: Math.max(1, node.width - 2 * inset),
-    height: Math.max(1, node.height - 2 * inset),
-  };
+  return { x: node.x, y: node.y, width: node.width, height: node.height };
 }
 
 function renderSize(node: UiNode, context: RenderContext, settings: NormalizedSettings): string {
@@ -2178,33 +2450,6 @@ function generatedScrollerName(node: UiNode): string {
   return `${node.name} Scroll`;
 }
 
-function renderGradientChild(gradient: GradientPaintValue, level: number): string[] {
-  const lines = [
-    indent(level, "GeneratedGradient = e(\"UIGradient\", {"),
-    indent(level + 1, `Rotation = ${round(gradient.rotation)},`),
-    indent(level + 1, "Color = ColorSequence.new({"),
-  ];
-
-  gradient.stops.forEach((stop, index) => {
-    const suffix = index === gradient.stops.length - 1 ? "" : ",";
-    lines.push(indent(level + 2, `ColorSequenceKeypoint.new(${round(stop.position, 3)}, ${color3(stop.color)})${suffix}`));
-  });
-
-  lines.push(indent(level + 1, "}),"));
-
-  if (gradient.stops.some((stop) => stop.color.a < 1)) {
-    lines.push(indent(level + 1, "Transparency = NumberSequence.new({"));
-    gradient.stops.forEach((stop, index) => {
-      const suffix = index === gradient.stops.length - 1 ? "" : ",";
-      lines.push(indent(level + 2, `NumberSequenceKeypoint.new(${round(stop.position, 3)}, ${transparency(stop.color.a)})${suffix}`));
-    });
-    lines.push(indent(level + 1, "}),"));
-  }
-
-  lines.push(indent(level, "}),"));
-  return lines;
-}
-
 function renderLayoutChild(layout: LayoutValue, level: number, scaled: boolean, parentWidth: number, parentHeight: number): string[] {
   const fillAxis = layout.direction === "horizontal" ? parentWidth : parentHeight;
   const lines = [
@@ -2221,6 +2466,7 @@ function renderLayoutChild(layout: LayoutValue, level: number, scaled: boolean, 
     lines.push(indent(level + 1, `HorizontalAlignment = ${horizontalAlignment(layout.counterAlign)},`));
     lines.push(indent(level + 1, `VerticalAlignment = ${verticalAlignment(layout.primaryAlign)},`));
   }
+  layoutFlexProps(layout).forEach((prop) => lines.push(indent(level + 1, prop)));
 
   lines.push(indent(level, "}),"));
   return lines;
@@ -2298,29 +2544,16 @@ function color3(color: Rgba): string {
   return `Color3.fromRGB(${toByte(color.r)}, ${toByte(color.g)}, ${toByte(color.b)})`;
 }
 
-function renderTransparency(baseTransparency: number, animationPlan: AnimationPlan | undefined): string {
-  if (animationPlan?.fadeBindingName) {
-    return `${animationPlan.fadeBindingName}:map(function(progress) return fadeTransparency(${round(baseTransparency, 3)}, progress) end)`;
-  }
-
-  // Smooth press host: fade the base out as the variant fades in (mirror).
-  if (animationPlan?.pressHideFadeBinding) {
-    return `${animationPlan.pressHideFadeBinding}:map(function(progress) return fadeTransparency(${round(baseTransparency, 3)}, 1 - progress) end)`;
-  }
-
-  // Instant press host: snap the base's visual to fully transparent while held.
-  if (animationPlan?.pressHideVariable) {
-    return `${animationPlan.pressHideVariable} and 1 or ${round(baseTransparency, 3)}`;
-  }
-
-  return String(round(baseTransparency, 3));
+// Fades with the node's own enter/presence/press fade and every animated
+// ancestor's fade. Smooth press host: fades out as the variant fades in
+// (mirror). Instant press host: snaps fully transparent while held.
+function renderTransparency(baseTransparency: number, motion: NodeMotion): string {
+  return fadeExpression("react", baseTransparency, motion.fades, { hiddenCondition: motion.hidden, mirror: motion.mirror });
 }
 
-function renderBackgroundColor(color: Rgba, animationPlan: AnimationPlan | undefined): string {
-  if (animationPlan?.tintBindingName) {
-    return `${animationPlan.tintBindingName}:map(function(t) return tintColor(${color3(color)}, t) end)`;
-  }
-  return color3(color);
+// Lerped by the node's own hover/press tint and every ancestor's tint.
+function renderBackgroundColor(color: Rgba, motion: NodeMotion): string {
+  return tintExpression("react", color3(color), motion.tints);
 }
 
 function safeRatio(value: number, total: number): number {

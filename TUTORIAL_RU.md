@@ -257,6 +257,17 @@ ScrollingFrame / ShopList
 
 Станет `ScrollingFrame`.
 
+Ключевое слово можно писать отдельным словом (`Leave Button`, `leave_btn`, `Button / Play`) **или последним словом в camelCase/PascalCase**:
+
+```txt
+LeaveButton        → TextButton
+PlayBtn            → TextButton
+ShopImageButton    → ImageButton
+ItemsScrollFrame   → ScrollingFrame
+```
+
+В camelCase считается только **последнее** слово, поэтому `ButtonLabel`, `ButtonIcon`, `ButtonContainer` (части кнопки) кнопками не становятся. Слои с `@pressed` тоже никогда не становятся кнопками — иначе они перехватывали бы нажатие у своей кнопки.
+
 Обычные Frames станут `Frame`, Text станет `TextLabel`, картинки и векторы станут `ImageLabel`.
 
 ## 7. Адаптивность
@@ -324,26 +335,30 @@ UISizeConstraint: off
 
 ## 9. Text
 
-В той же секции `Constraints & text` для текста:
+### Шрифты
 
-```txt
-TextScaled: on
-Min text: 9
-Max scale: 1.15
-```
-
-Плагин генерирует:
+Плагин берёт шрифт из Figma и ставит его через `FontFace` — с весом (Thin…Heavy) и курсивом:
 
 ```luau
-TextScaled = true
-
-create "UITextSizeConstraint" {
-    MinTextSize = 9,
-    MaxTextSize = ...
-}
+FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
 ```
 
-Это помогает тексту оставаться читаемым на разных экранах.
+Поддерживаются все встроенные шрифты Roblox: Montserrat, Roboto, Roboto Condensed/Mono, Nunito, Oswald, Ubuntu, Fredoka One, Luckiest Guy, Bangers, Source Sans Pro, Builder Sans, Arimo, Merriweather, Titillium Web, Josefin Sans, Press Start 2P и другие. Если шрифта в Roblox нет (например Inter), ставится **Gotham**, а в `Warnings` появляется предупреждение. Если в одном текстовом слое несколько шрифтов, берётся шрифт первого символа.
+
+### Размер текста
+
+В Figma «font size» — это размер буквы (em), а в Roblox `TextSize` — это **полная высота строки**. Поэтому плагин пересчитывает размер под конкретный шрифт: Figma 48px Fredoka One → `TextSize ≈ 58`. С включённым `Auto-scale to design resolution` (по умолчанию) размер ставится точно и масштабируется с экраном:
+
+```luau
+TextSize = function() return 58.08 * screenScale() end,
+```
+
+`TextScaled + UITextSizeConstraint` используются только когда auto-scale выключен: `TextScaled` подгоняет текст под высоту бокса и делал бы его мельче, чем в Figma.
+
+### Line height
+
+- **Однострочный текст** (кнопки, счёт, заголовки): ставь line height **100%** — плагин сам центрирует строку в боксе так же, как Figma.
+- **Многострочный текст**: line height не меньше «естественной» строки шрифта — примерно 120–125% для большинства шрифтов (Fredoka One 121%, Montserrat 122%, Roboto 118%, Nunito 137%, Oswald 149%). Roblox не умеет сжимать строки плотнее — если поставить меньше, в `Warnings` будет предупреждение. `Auto` тоже подходит.
 
 ## 10. Layout-секция (UIListLayout, UIPadding, UIGradient)
 
@@ -371,6 +386,28 @@ ButtonList
 ```
 
 Если `ButtonList` использует Auto Layout vertical, Roblox получит `UIListLayout` с `FillDirection = Vertical`.
+
+### Новые возможности Roblox UI (переносятся автоматически)
+
+| В Figma | В Roblox |
+| --- | --- |
+| Drop shadow / Inner shadow | `UIShadow` (`Offset`, `BlurRadius`, `Spread`, `Inset`); на тексте — тень букв (`Mode = Text`) |
+| Разные радиусы углов | `UICorner` с `TopLeftRadius` / `TopRightRadius` / `BottomRightRadius` / `BottomLeftRadius` |
+| Radial gradient | `UIGradient` с `Type = Elliptical` (+ `Offset` и `Scale` по ручкам градиента) |
+| Angular gradient | `UIGradient` с `Type = Conical` (угол старта стоит проверить в Studio) |
+| Diamond gradient | приближается `Elliptical` (точного аналога нет) |
+| Stroke Inside / Center / Outside | `UIStroke.BorderStrokePosition = Inner / Center / Outer` — размер элемента не меняется |
+| Auto Layout → Wrap | `UIListLayout.Wraps = true` |
+| Auto Layout → Space between | `HorizontalFlex` / `VerticalFlex = SpaceBetween` |
+| Ребёнок с «Fill container» | `UIFlexItem` (`FlexMode = Fill`, по поперечной оси `ItemLineAlignment = Stretch`) |
+
+Что важно знать:
+
+- Тени, offset и blur с auto-scale задаются в Scale-единицах (`UDim2.fromScale`), поэтому масштабируются вместе с элементом.
+- Тень на слое **без заливки и обводки** не переносится: в Figma она повторяет детей, а `UIShadow` нарисовал бы тень пустого прямоугольника. Повесь тень на слой с заливкой. У картинок и векторов тень уже «запечена» в PNG.
+- Layer blur / Background blur в Roblox UI пока нет — будет предупреждение.
+- У переносимого Wrap в Roblox один `Padding` и для элементов, и для строк — если в Figma они разные, будет предупреждение.
+- Кнопки получают `ApplyStrokeMode = Border`, чтобы обводка рисовалась по рамке, а не по пустому тексту `TextButton`.
 
 ## 11. Анимации
 
@@ -429,6 +466,103 @@ Icon / Gem @animate
 
 Сочетания работают одновременно на одном фрейме. Например `Button / Play @hover:grow @hover:lighten @press:shrink @press:darken` запустит четыре независимых Ripple-spring'и: scale-spring и tint-spring, каждая со своими hover и press целями. Если хочешь только цвет без скейла — пиши только tint-теги: `Button / Quiet @press:darken`.
 
+Tint перекрашивает не только фон, но и текст и картинки внутри кнопки (см. «Анимация родителя» ниже).
+
+**Наклон (Rotation):**
+
+| Тег | Что делает |
+| --- | --- |
+| `@hover:tilt` | наклониться на несколько градусов при наведении |
+| `@press:tilt` | наклониться при нажатии (в другую сторону) |
+
+Угол — настройка `Tilt °` (по умолчанию 6). Комбинируется со scale и tint: `PlayButton @hover:grow @hover:tilt`.
+
+**Движение при появлении/уходе:**
+
+| Тег | Что делает |
+| --- | --- |
+| `@enter:slide-up` | выезжает снизу вверх + проявляется |
+| `@enter:slide-down` / `slide-left` / `slide-right` | то же с другой стороны |
+| `@enter:spin` | влетает с поворотом + проявляется |
+| `@leave:slide-up` / `slide-down` / `slide-left` / `slide-right` | уезжает в эту сторону + исчезает |
+| `@leave:spin` | улетает с поворотом + исчезает |
+
+Дистанция — настройка `Slide px` (по умолчанию 40 design px). Slide двигает `Position`, поэтому внутри Auto Layout (где позицию задаёт layout) остаётся только fade.
+
+### Точные значения: `эффект[значение]`
+
+Любому эффекту можно прямо в теге указать значение в квадратных (или круглых) скобках — оно перекрывает настройки плагина:
+
+```txt
+PlayButton @hover:tilt[-50] @press:tilt[15]
+Card @hover:grow[110%] @press:shrink[90%] @hover:lighten[30%]
+Panel @enter:slide-up[100%] @leave:slide-left[120px]
+Coin @idle:pulse[10%,2s] @idle:float[12px,3s]
+```
+
+Единицы: `%`, `px`, `x` (множитель), `deg` / `°` (градусы), `s` / `ms` (период для idle). Число без единицы понимается в «родной» единице эффекта. Период пишется через запятую.
+
+| Эффект | Значение |
+| --- | --- |
+| `tilt[-50]` | градусы: `+` по часовой стрелке, `−` против |
+| `grow[110%]`, `shrink[90%]` | масштаб: `110%`, `1.1`, `1.1x` или `110` — одно и то же |
+| `@enter:pop[70%]` | с какого масштаба появляется (`@leave:shrink[50%]` — до какого уходит) |
+| `lighten[30%]`, `darken[0.2]` | сила перекраски |
+| `slide-up[120px]` | дистанция в px; `[100%]` — на свою высоту (для left/right — на ширину) |
+| `spin[360]` | на сколько градусов прокрутиться; минус — в другую сторону |
+| `@idle:pulse[10%,2s]` | амплитуда и период |
+| `@idle:float[12px,3s]` | px или % своей высоты, период |
+| `@idle:shake[8px]` | px или % своей ширины |
+| `@idle:wiggle[15,1.5s]` | градусы и период |
+| `@idle:spin[-45]` | градусов в секунду (минус — против часовой); `[2s]` — один оборот за 2 с |
+| `@stagger:pop[80%]` | эффект детей вместе со значением |
+
+### Idle-анимации (`@idle`)
+
+Крутятся всё время, пока элемент на экране. Можно комбинировать: `Coin @idle:pulse @idle:float`.
+
+| Тег | Что делает |
+| --- | --- |
+| `@idle:pulse` | мягко «дышит» масштабом (±5%) |
+| `@idle:float` | плавно покачивается вверх-вниз |
+| `@idle:spin` | непрерывно вращается (оборот за 4 с) |
+| `@idle:wiggle` | короткое покачивание раз в 2.4 с — привлекает внимание |
+| `@idle:shake` | короткая тряска в стороны раз в 2.4 с |
+
+Все idle-анимации на экране работают от одних часов (`useClock`), это дёшево.
+
+### Анимация родителя и `@static`
+
+Анимация родителя теперь действует на **всё поддерево**:
+
+- `@enter:fade` / `@leave:fade` на панели проявляет и прячет и её содержимое (текст, картинки, обводки, тени), а не только фон;
+- `@hover:lighten` / `@press:darken` на кнопке перекрашивает и её текст, и иконку;
+- scale-эффекты (`pop`, `grow`, `shrink`) и так масштабируют всё содержимое.
+
+Чтобы исключить ребёнка, добавь ему **`@static`** (или `@noanim`). Он и его дети не тускнеют, не перекрашиваются и сохраняют размер (компенсирующий `UIScale`), пока родитель анимируется. Двигаться вместе с родителем он продолжает.
+
+```txt
+Reward Card @enter:pop @enter:fade
+  Title
+  Icon
+  New Badge @static     ← не тускнеет и не «прыгает» вместе с карточкой
+```
+
+### Поочерёдное появление (`@stagger`)
+
+Повесь `@stagger` на контейнер — его дети появятся по очереди:
+
+```txt
+Items @stagger              ← дети без своего @enter получат fade, с шагом 0.06 с
+Items @stagger:pop          ← другой эффект
+Items @stagger:0.1          ← другой шаг
+Items @stagger:slide-up @stagger:0.1
+```
+
+Если у ребёнка уже есть свой `@enter`, используется он, а `@stagger` только добавляет задержку. Дети с `@static` пропускаются.
+
+> Элементы только с `@enter` (без hover/press) больше не получают `Active = true` и пустой обработчик `GuiState` — они не перехватывают клики.
+
 ### Анимация ухода (`@leave`)
 
 `@enter:*` проигрывается один раз — когда элемент появляется. `@leave:*` — это парная анимация выхода: когда элемент должен скрыться по интеракции (переключение таба `@panel` или таргет `@show`/`@hide`/`@toggle`), плагин **доигрывает уход** (fade/pop) и только потом прячет, вместо резкого `Visible = false`. Под капотом — presence-пружина, которая держит элемент видимым, пока идёт анимация; повторный показ тоже анимируется.
@@ -439,7 +573,7 @@ Reward Popup  @hidden:reward @enter:pop  @leave:shrink
 ```
 
 - Вход и выход независимы — `@enter:pop @leave:fade` нормально.
-- `@leave:fade` выцветает **собственную** заливку слоя; `@leave:pop` / `shrink` / `grow` используют `UIScale`, который масштабирует **всё поддерево** — поэтому для панели с контентом лучше брать scale-эффект (или комбинировать enter/leave, чтобы дети тоже двигались).
+- `@leave:fade` выцветает слой **вместе с содержимым** (см. «Анимация родителя и `@static`»); `@leave:pop` / `shrink` / `grow` масштабируют всё поддерево через `UIScale`; `@leave:slide-*` / `spin` уезжают/улетают с исчезновением.
 - `@leave` срабатывает только на слое, который реально прячется интеракцией (`@panel` или таргет `@show`/`@hide`/`@toggle`). На любом другом слое уйдёт в Warnings и ничего не сделает.
 - Нужен `Animations -> Provider -> Ripple`; при выключенных анимациях скрытие остаётся мгновенным.
 
@@ -745,11 +879,17 @@ Scroll / Categories @scroll:x
 
 ### Кнопка стала Frame, а не TextButton
 
-Добавь в название `Button`, `Btn`, `CTA`, `Click` или `Press`.
+Добавь в название `Button`, `Btn`, `CTA`, `Click` или `Press` — отдельным словом или последним словом в camelCase.
 
 ```txt
 Button / Play
+LeaveButton
+PlayBtn
 ```
+
+### `attempt to call a nil value (useClock / idleWave)` или углы стали одинаковыми
+
+Обнови `VideUtil.luau`: после Vide-экспорта он лежит во вкладке **VideUtil** (кнопка `VideUtil.luau` внизу). Сохрани его по пути из `VideUtil (shared helpers)` (по умолчанию `src/shared/utils/VideUtil.luau`). Новый файл обратно совместим со старыми экранами; в нём появились `useClock`/`idleWave`, задержка в `startAnimation` и масштабирование разных радиусов углов.
 
 ### Список неправильно расположен
 

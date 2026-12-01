@@ -3,6 +3,7 @@ import { generateAsphaltFiles, normalizeFolderPath } from "./generators/asphalt"
 import { generateReactRoblox } from "./generators/reactRoblox";
 import { generateUiLabsStory } from "./generators/uiLabsStory";
 import { generateVide } from "./generators/vide";
+import { generateVideUtil } from "./generators/videUtil";
 import type { ExportedAssetFile, ExportSettings, UiDocument } from "./types";
 
 declare const __html__: string;
@@ -68,6 +69,14 @@ figma.ui.onmessage = async (message: PluginMessage) => {
       const story = generateUiLabsStory(document, message.settings, storyBase.code);
       result.storyCode = story.code;
       result.storyFileName = story.fileName;
+    }
+
+    if (message.settings.target !== "react-roblox") {
+      // The shared helper module the Vide screen requires — shipped with every
+      // export so it always matches what the generator emits.
+      const videUtil = generateVideUtil(message.settings);
+      result.videUtilCode = videUtil.code;
+      result.videUtilFileName = videUtil.fileName;
     }
 
     if (message.settings.assetProvider === "asphalt") {

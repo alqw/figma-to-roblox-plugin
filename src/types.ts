@@ -20,10 +20,39 @@ export type GradientStopValue = {
   color: Rgba;
 };
 
+// Figma gradient → Roblox UIGradient. `linear` → GradientType.Linear,
+// `radial` → Elliptical (both fit the box at Scale 1), `angular` → Conical,
+// `diamond` → approximated as Elliptical (no Roblox equivalent).
 export type GradientPaintValue = {
-  type: "linear" | "radial";
+  type: "linear" | "radial" | "angular" | "diamond";
   stops: GradientStopValue[];
+  // Degrees, clockwise. Linear: direction of the gradient line. Radial /
+  // angular: orientation of the ellipse / start of the sweep.
   rotation: number;
+  // Gradient centre in layer-normalized space (0..1). Radial/angular/diamond only.
+  center?: { x: number; y: number };
+  // Radial/diamond: UIGradient.Scale (1 = ellipse fitting the box).
+  scale?: number;
+};
+
+// Figma DROP_SHADOW / INNER_SHADOW → Roblox UIShadow (design px).
+export type ShadowValue = {
+  inset: boolean;
+  color: Rgba;
+  offsetX: number;
+  offsetY: number;
+  blur: number;
+  spread: number;
+  // Figma `showShadowBehindNode` → UIShadow.ShowBehindParent.
+  showBehind: boolean;
+};
+
+// Per-corner radii (design px) when Figma corners differ.
+export type CornerRadiiValue = {
+  topLeft: number;
+  topRight: number;
+  bottomRight: number;
+  bottomLeft: number;
 };
 
 export type FigmaConstraintValue = "min" | "center" | "max" | "stretch" | "scale";
@@ -33,22 +62,61 @@ export type ConstraintValue = {
   vertical: FigmaConstraintValue;
 };
 
-export type AnimationEffect = "grow" | "shrink" | "pop" | "fade" | "none";
+// Scale/fade effects for hover/press, plus movement effects that only make
+// sense for enter/leave (`slide-*` = move + fade, `spin` = rotate + fade).
+export type AnimationEffect =
+  | "grow"
+  | "shrink"
+  | "pop"
+  | "fade"
+  | "none"
+  | "slide-up"
+  | "slide-down"
+  | "slide-left"
+  | "slide-right"
+  | "spin";
 export type TintEffect = "lighten" | "darken";
+// Continuous loops while mounted (`@idle:*`). Several can be combined.
+export type IdleEffect = "pulse" | "float" | "spin" | "shake" | "wiggle";
+
+// A literal value written in a tag's brackets: `tilt[-50]`, `grow[110%]`,
+// `slide-up[120px]`, `float[12px,3s]`. `unit` is "" when none was written —
+// each effect then picks its natural unit (degrees for tilt, a factor or a
+// percent for scale, design px for distances, …). See motion.ts resolvers.
+export type Measure = {
+  value: number;
+  unit: "" | "%" | "px" | "deg" | "x";
+};
+
+export type AnimationParam = {
+  amount?: Measure;
+  // Seconds, from an `s` value (`float[12px,3s]`): loop period for idle effects.
+  period?: number;
+};
+
+// Param keys: "hover" | "press" | "enter" | "leave" (scale / slide / spin
+// amount), "hoverTint" | "pressTint", "hoverTilt" | "pressTilt", and
+// "idle:<kind>" for idle loops.
+export type AnimationParams = Partial<Record<string, AnimationParam>>;
 
 // Each trigger (hover/press/enter) can independently set a scale effect AND a
-// tint effect, so users can combine them (e.g. `@hover:grow @hover:lighten`).
+// tint effect AND (hover/press) a tilt, so users can combine them
+// (e.g. `@hover:grow @hover:lighten @hover:tilt`).
 export type AnimationSpec = {
+  params?: AnimationParams;
   hover?: AnimationEffect;
   hoverTint?: TintEffect;
+  hoverTilt?: boolean;
   press?: AnimationEffect;
   pressTint?: TintEffect;
+  pressTilt?: boolean;
   enter?: AnimationEffect;
   enterTint?: TintEffect;
   // Exit animation, played when the node is hidden by an interaction (tab
   // switch, `@hide`/`@toggle`). Only meaningful on hideable nodes; the
   // generators animate it via a presence spring instead of snapping Visible.
   leave?: AnimationEffect;
+  idle?: IdleEffect[];
 };
 
 // Set when a layer is tagged `@pressed`: it's an alternate "held down" visual
@@ -108,6 +176,10 @@ export type LayoutSizing = "fixed" | "hug" | "fill";
 export type LayoutValue = {
   direction: LayoutDirection;
   itemSpacing: number;
+  // Figma `layoutWrap: "WRAP"` → UIListLayout.Wraps.
+  wrap?: boolean;
+  // Spacing between wrapped lines (Figma counterAxisSpacing).
+  counterSpacing?: number;
   paddingTop: number;
   paddingRight: number;
   paddingBottom: number;
@@ -172,9 +244,12 @@ export type UiNode = {
   strokeWeight?: number;
   // Figma stroke alignment. Roblox UIStroke always draws outward, so generators
   // inset the element for `inside`/`center` strokes to keep the rendered size
-  // matching Figma (see strokeInsetPx).
+  // matching Figma — emitted as UIStroke.BorderStrokePosition (Inner/Center/Outer).
   strokeAlign?: "inside" | "outside" | "center";
   cornerRadius?: number;
+  // Set instead of `cornerRadius` when the four Figma corners differ.
+  cornerRadii?: CornerRadiiValue;
+  shadows?: ShadowValue[];
   clipsContent?: boolean;
   constraints?: ConstraintValue;
   anchorOverride?: { x: number; y: number };
@@ -184,6 +259,15 @@ export type UiNode = {
   sizingHorizontal?: LayoutSizing;
   sizingVertical?: LayoutSizing;
   animation?: AnimationSpec;
+  // `@static`: opt this node (and its subtree) out of animations cascading from
+  // ancestors — no inherited fade/tint, and a counter-UIScale cancels the
+  // ancestors' scale so it keeps its size.
+  animationStatic?: boolean;
+  // `@stagger` on a container: children's mount (`@enter`) animations start one
+  // after another. Extract resolves it into each child's `enterDelay`.
+  stagger?: { delay: number; effect?: AnimationEffect; param?: AnimationParam };
+  // Seconds to wait before this node's mount (`@enter`) animation starts.
+  enterDelay?: number;
   pressedState?: PressedStateValue;
   interactions: UiInteraction[];
   scroll?: ScrollValue;
@@ -249,6 +333,10 @@ export type ExportSettings = {
   enterScale: number;
   hoverTintAmount: number;
   pressTintAmount: number;
+  // Design px a `slide-*` enter/leave travels.
+  slideDistance: number;
+  // Degrees for `@hover:tilt` / `@press:tilt`.
+  tiltAngle: number;
   videRequirePath: string;
   // Module path to the shared Vide UI helpers (attachAutoScale, onActivated,
   // customScrollbar, animation math, …). Generated screens require this instead
@@ -269,6 +357,11 @@ export type ExportResult = {
   asphaltFileName?: string;
   asphaltReadme?: string;
   assetFiles?: ExportedAssetFile[];
+  // Vide target: the shared helper module generated screens require
+  // (settings.videUtilRequirePath). Shipped with every export so the helpers
+  // always match what the generator emits.
+  videUtilCode?: string;
+  videUtilFileName?: string;
   ir: UiDocument;
   warnings: ConversionWarning[];
 };
