@@ -15,7 +15,7 @@ import type {
   UiNode,
 } from "../types";
 import { requireExpression } from "./requireExpression";
-import { fontFaceExpression } from "../fonts";
+import { fontFaceExpression, isSingleLineHug, robloxLineHeight, robloxTextSize } from "../fonts";
 import { figmaRotationToRoblox, rotatedTopLeftOffset } from "./rotation";
 
 type NormalizedSettings = ExportSettings;
@@ -1235,6 +1235,10 @@ function renderCustomScrollingFrame(
 // or layoutSizingVertical=HUG inside auto-layout).
 function textAutomaticSize(node: UiNode): string | undefined {
   if (node.kind !== "text" || !node.text) return undefined;
+  // Single-line text keeps its Figma box and centers instead: the Roblox line
+  // is taller than a 100% Figma line, and growing the box would push the text
+  // off its Figma position.
+  if (isSingleLineHug(node.text)) return undefined;
   const autoResize = node.text.textAutoResize;
   const yHugged =
     node.sizingVertical === "hug" ||
@@ -1681,14 +1685,19 @@ function renderTextProperties(
     return [];
   }
 
+  // Roblox TextSize = full line height, Figma font size = em; see fonts.ts.
+  const textSize = robloxTextSize(text);
+  const singleLine = isSingleLineHug(text);
   const lines = [
     indent(level, `Text = ${luaString(text.characters)},`),
     indent(level, "RichText = false,"),
-    indent(level, "TextWrapped = true,"),
-    indent(level, settings.textScaling ? "TextScaled = true," : `TextSize = ${text.fontSize},`),
+    indent(level, singleLine ? "TextWrapped = false," : "TextWrapped = true,"),
+    indent(level, textSizeProperty(settings, textSize)),
     indent(level, `FontFace = ${fontFaceExpression(text.fontFamily, text.fontStyle)},`),
     indent(level, `TextXAlignment = ${textHorizontalEnum(text.horizontalAlign)},`),
-    indent(level, `TextYAlignment = ${textVerticalEnum(text.verticalAlign)},`),
+    // A hugged single line: Figma centers the glyphs in a box exactly one
+    // (Figma) line tall, so center it in Roblox too.
+    indent(level, `TextYAlignment = ${singleLine ? "Enum.TextYAlignment.Center" : textVerticalEnum(text.verticalAlign)},`),
   ];
 
   if (text.color) {
@@ -1703,11 +1712,23 @@ function renderTextProperties(
     lines.push(indent(level, "TextColor3 = Color3.fromRGB(255, 255, 255),"));
   }
 
-  if (text.lineHeight) {
-    lines.push(indent(level, `LineHeight = ${round(Math.min(3, Math.max(1, text.lineHeight / Math.max(text.fontSize, 1))), 3)},`));
+  const lineHeight = robloxLineHeight(text);
+  if (lineHeight !== undefined) {
+    lines.push(indent(level, `LineHeight = ${lineHeight},`));
   }
 
   return lines;
+}
+
+// With auto-scale the exact design TextSize is scaled by screenScale, so text
+// matches Figma at any resolution. TextScaled is avoided there: it fits text
+// to the Figma box height, which is one Figma (em-based) line and therefore
+// smaller than a Roblox line, so it would always shrink the text.
+function textSizeProperty(settings: NormalizedSettings, textSize: number): string {
+  if (settings.autoScaleToDesign) {
+    return `TextSize = function() return ${textSize} * screenScale() end,`;
+  }
+  return settings.textScaling ? "TextScaled = true," : `TextSize = ${round(textSize)},`;
 }
 
 function renderModifiers(
@@ -1786,9 +1807,9 @@ function renderModifiers(
     lines.push(indent(level, "},"));
   }
 
-  if (settings.textScaling && node.kind === "text" && node.text) {
+  if (settings.textScaling && !scaled && node.kind === "text" && node.text) {
     const minTextSize = Math.max(1, settings.minTextSize);
-    const maxTextSize = Math.max(settings.minTextSize, round(node.text.fontSize * settings.maxTextScale));
+    const maxTextSize = Math.max(settings.minTextSize, round(robloxTextSize(node.text) * settings.maxTextScale));
     lines.push("");
     lines.push(indent(level, `create "UITextSizeConstraint" {`));
     lines.push(indent(level + 1, `MinTextSize = ${pixelNumber(minTextSize, scaled)},`));

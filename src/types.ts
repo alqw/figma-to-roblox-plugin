@@ -90,6 +90,10 @@ export type TextValue = {
   fontStyle?: string;
   fontSize: number;
   lineHeight?: number;
+  // Figma lays the text out as a single line (no breaks, box ≈ one line tall),
+  // regardless of textAutoResize. Generators center such labels on Y and skip
+  // wrapping / AutomaticSize — see fonts.ts `isSingleLineHug`.
+  singleLine?: boolean;
   color?: Rgba;
   horizontalAlign: "left" | "center" | "right";
   verticalAlign: "top" | "center" | "bottom";

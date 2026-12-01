@@ -21,7 +21,7 @@ import type {
   UiNode,
   UiNodeKind,
 } from "./types";
-import { FALLBACK_FONT_FAMILY, robloxFontFamily } from "./fonts";
+import { FALLBACK_FONT_FAMILY, robloxFontFamily, robloxLineRatio } from "./fonts";
 
 type ExtractContext = {
   assets: AssetRef[];
@@ -853,12 +853,14 @@ function readText(node: TextNode, fills: SolidPaintValue[], context: ExtractCont
     context.warnings.push(warn(node, `Font "${fontName.family}" is not available in Roblox; falling back to Gotham.`));
   }
 
+  const singleLine = isSingleLineText(node);
   return {
     characters: node.characters,
     fontFamily: fontName?.family,
     fontStyle: fontName?.style,
     fontSize: node.fontSize !== figma.mixed ? round(node.fontSize) : 16,
-    lineHeight: readLineHeight(node, context),
+    lineHeight: readLineHeight(node, context, singleLine),
+    singleLine,
     color: fills[0]?.color,
     horizontalAlign: mapHorizontalTextAlign(node.textAlignHorizontal),
     verticalAlign: mapVerticalTextAlign(node.textAlignVertical),
@@ -879,10 +881,24 @@ function mapTextAutoResize(value: TextNode["textAutoResize"]): TextValue["textAu
   }
 }
 
+// Whether Figma lays this text out as one line, whatever the resize mode
+// (Auto width, Auto height or Fixed). No explicit line breaks, and the box is
+// no taller than ~1.5 lines — a wrapped second line would make it ~2 lines.
+function isSingleLineText(node: TextNode): boolean {
+  if (/[\n\r\u2028]/.test(node.characters)) return false;
+  if (node.textAutoResize === "WIDTH_AND_HEIGHT") return true;
+  if (node.fontSize === figma.mixed || node.lineHeight === figma.mixed) return false;
+  let linePx: number;
+  if (node.lineHeight.unit === "PIXELS") linePx = node.lineHeight.value;
+  else if (node.lineHeight.unit === "PERCENT") linePx = (node.lineHeight.value / 100) * node.fontSize;
+  else linePx = node.fontSize * 1.2; // Figma "Auto" ≈ the font's natural line
+  return linePx > 0 && node.height < linePx * 1.5;
+}
+
 // Line height in px. PERCENT is resolved against the font size; AUTO stays
 // undefined (Roblox's default LineHeight = 1). Roblox clamps LineHeight to
-// [1, 3], so anything tighter than 100% can't be reproduced — warn.
-function readLineHeight(node: TextNode, context: ExtractContext): number | undefined {
+// [1, 3], so multi-line text tighter than the natural line can't be reproduced.
+function readLineHeight(node: TextNode, context: ExtractContext, singleLine: boolean): number | undefined {
   if (node.lineHeight === figma.mixed || node.fontSize === figma.mixed) {
     return undefined;
   }
@@ -894,9 +910,14 @@ function readLineHeight(node: TextNode, context: ExtractContext): number | undef
     px = (node.lineHeight.value / 100) * node.fontSize;
   }
 
-  if (px !== undefined && px < node.fontSize - 0.01) {
+  // Single lines are centered in their Figma box, so a tight line height is
+  // harmless there. Multi-line text can't get tighter than the font's natural
+  // Roblox line (LineHeight is clamped to >= 1), so the paragraph grows.
+  const fontName = node.fontName !== figma.mixed ? node.fontName : undefined;
+  const naturalLine = node.fontSize * robloxLineRatio(fontName?.family);
+  if (px !== undefined && !singleLine && px < naturalLine - 0.5) {
     context.warnings.push(
-      warn(node, `Line height ${round(px)}px is below the font size (${round(node.fontSize)}px); Roblox LineHeight can't go under 100%, so the text will render smaller. Use line height >= 100% in Figma.`),
+      warn(node, `Line height ${round(px)}px is tighter than Roblox allows for this font (min ~${round(naturalLine)}px at ${round(node.fontSize)}px); multi-line text will be spaced wider than in Figma.`),
     );
   }
 
