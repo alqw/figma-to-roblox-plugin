@@ -15,6 +15,7 @@ import type {
   UiNode,
 } from "../types";
 import { requireExpression } from "./requireExpression";
+import { fontFaceExpression } from "../fonts";
 import { figmaRotationToRoblox, rotatedTopLeftOffset } from "./rotation";
 
 type NormalizedSettings = ExportSettings;
@@ -1762,7 +1763,7 @@ function renderTextProps(
     indent(level, "RichText = false,"),
     indent(level, "TextWrapped = true,"),
     indent(level, settings.textScaling ? "TextScaled = true," : `TextSize = ${text.fontSize},`),
-    indent(level, `Font = ${fontEnum(text.fontFamily, text.fontStyle)},`),
+    indent(level, `FontFace = ${fontFaceExpression(text.fontFamily, text.fontStyle)},`),
     indent(level, `TextXAlignment = ${textHorizontalEnum(text.horizontalAlign)},`),
     indent(level, `TextYAlignment = ${textVerticalEnum(text.verticalAlign)},`),
   ];
@@ -2235,58 +2236,6 @@ function verticalAlignment(align: LayoutAlign): string {
     default:
       return "Enum.VerticalAlignment.Top";
   }
-}
-
-function fontEnum(fontFamily: string | undefined, fontStyle: string | undefined): string {
-  const family = (fontFamily || "").toLowerCase();
-  const weight = detectFontWeight(fontStyle);
-
-  // Keep native handwritten/typewriter families faithful to the Figma source.
-  const nativeFamily = family.replace(/[\s_-]+/g, "");
-  if (nativeFamily === "specialelite") return "Enum.Font.SpecialElite";
-  if (nativeFamily === "permanentmarker") return "Enum.Font.PermanentMarker";
-  if (nativeFamily === "amaticsc") return "Enum.Font.AmaticSC";
-
-  if (family.includes("mono")) {
-    return "Enum.Font.Code";
-  }
-
-  if (family.includes("source")) {
-    if (weight === "black" || weight === "bold") return "Enum.Font.SourceSansBold";
-    if (weight === "semibold" || weight === "medium") return "Enum.Font.SourceSansSemibold";
-    if (weight === "light") return "Enum.Font.SourceSansLight";
-    return /italic|oblique/i.test(fontStyle || "") ? "Enum.Font.SourceSansItalic" : "Enum.Font.SourceSans";
-  }
-
-  if (family.includes("arial")) {
-    return weight === "regular" || weight === "light" ? "Enum.Font.Arial" : "Enum.Font.ArialBold";
-  }
-
-  switch (weight) {
-    case "black":
-      return "Enum.Font.GothamBlack";
-    case "bold":
-      return "Enum.Font.GothamBold";
-    case "semibold":
-      return "Enum.Font.GothamSemibold";
-    case "medium":
-      return "Enum.Font.GothamMedium";
-    default:
-      return "Enum.Font.Gotham";
-  }
-}
-
-// Figma's `fontStyle` is the human-readable weight name ("Black", "Bold",
-// "Semibold", "Bold Italic", …). Map it to the nearest Roblox weight bucket.
-// Order matters — "Semibold" contains "bold" and must be matched first.
-function detectFontWeight(fontStyle: string | undefined): "black" | "bold" | "semibold" | "medium" | "light" | "regular" {
-  const style = (fontStyle || "").toLowerCase();
-  if (/black|heavy|extra[\s-]?bold|ultra[\s-]?bold/.test(style)) return "black";
-  if (/semi[\s-]?bold|demi[\s-]?bold/.test(style)) return "semibold";
-  if (/bold/.test(style)) return "bold";
-  if (/medium/.test(style)) return "medium";
-  if (/light|thin/.test(style)) return "light";
-  return "regular";
 }
 
 function textHorizontalEnum(align: TextValue["horizontalAlign"]): string {

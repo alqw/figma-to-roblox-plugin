@@ -21,6 +21,7 @@ import type {
   UiNode,
   UiNodeKind,
 } from "./types";
+import { FALLBACK_FONT_FAMILY, robloxFontFamily } from "./fonts";
 
 type ExtractContext = {
   assets: AssetRef[];
@@ -112,7 +113,7 @@ function extractNode(node: SceneNode, context: ExtractContext, zIndex: number): 
     scroll,
     scrollbar,
     layout: readLayout(node),
-    text: node.type === "TEXT" ? readText(node, fills) : undefined,
+    text: node.type === "TEXT" ? readText(node, fills, context) : undefined,
     assetKey,
     children,
   };
@@ -836,11 +837,26 @@ function mapFigmaAlign(value: "MIN" | "CENTER" | "MAX" | "SPACE_BETWEEN" | "BASE
   }
 }
 
-function readText(node: TextNode, fills: SolidPaintValue[]): TextValue {
+function readText(node: TextNode, fills: SolidPaintValue[], context: ExtractContext): TextValue {
+  // Mixed fonts can't be represented on a single TextLabel — use the font of
+  // the first character (what the label "looks like" at a glance).
+  let fontName: FontName | undefined;
+  if (node.fontName !== figma.mixed) {
+    fontName = node.fontName;
+  } else if (node.characters.length > 0) {
+    const first = node.getRangeFontName(0, 1);
+    if (first !== figma.mixed) fontName = first;
+    context.warnings.push(warn(node, `Mixed fonts are not supported; using "${fontName?.family ?? FALLBACK_FONT_FAMILY}" for the whole label.`));
+  }
+
+  if (fontName && !robloxFontFamily(fontName.family)) {
+    context.warnings.push(warn(node, `Font "${fontName.family}" is not available in Roblox; falling back to Gotham.`));
+  }
+
   return {
     characters: node.characters,
-    fontFamily: node.fontName !== figma.mixed ? node.fontName.family : undefined,
-    fontStyle: node.fontName !== figma.mixed ? node.fontName.style : undefined,
+    fontFamily: fontName?.family,
+    fontStyle: fontName?.style,
     fontSize: node.fontSize !== figma.mixed ? round(node.fontSize) : 16,
     lineHeight: readLineHeight(node),
     color: fills[0]?.color,
