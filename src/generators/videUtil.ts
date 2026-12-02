@@ -5,7 +5,8 @@
 // generator emits. Backward compatible with the previous hand-copied module:
 // every old function keeps its signature; new ones are additive
 // (`startAnimation` gained an optional delay, `attachPixelAutoScale` learned
-// per-corner UICorner radii, plus `useClock` / `idleWave` for idle loops).
+// per-corner UICorner radii, plus `useClock` / `idleWave` for idle loops and
+// `EXIT_DURATION` for screens unmounted through their `visible` prop).
 
 import type { ExportSettings } from "../types";
 import { IDLE_WAVE_LUAU } from "./motion";
@@ -38,6 +39,12 @@ local cleanup = Vide.cleanup
 local source = Vide.source
 
 local VideUtil = {}
+
+-- Seconds a @leave exit needs to finish (generated screens animate with
+-- ripple.config.stiff). Use it as the destroy delay when unmounting a screen
+-- through its \`visible\` prop, e.g. return \`view, VideUtil.EXIT_DURATION\` from
+-- a \`vide.show\` component.
+VideUtil.EXIT_DURATION = 0.4
 
 -- Subscribes to a GuiObject's AbsoluteSize and emits the uniform scale needed
 -- to fit the design (width × height) into it.

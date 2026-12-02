@@ -77,6 +77,10 @@ const NO_MOTION: NodeMotion = { fades: [], tints: [], scaleOwn: [], scaleCounter
 // The idle clock source (`local clock = useClock()`).
 const CLOCK = "clock";
 
+// The external presence source (`local visible = props.visible or …`) every
+// `@leave` transition follows, so game code can animate the whole screen out.
+const EXTERNAL_VISIBLE = "visible";
+
 type AnimationPlan = {
   nodeId: string;
   getterName: string;
@@ -111,6 +115,9 @@ type AnimationPlan = {
   // (`> 0` while it animates in/out) instead of a plain boolean, so an exit
   // animation can finish before the node is actually hidden.
   revealVisibleGetter?: string;
+  // Reveal/leave transition scale spring — an extra UIScale factor, separate
+  // from the hover/press scale spring so a `@leave` button keeps its feedback.
+  revealScaleGetter?: string;
   // Hover/press tilt: a rotation spring (degrees added to the base Rotation).
   tiltGetterName?: string;
   tiltSpringName?: string;
@@ -250,9 +257,9 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
 export function generateVide(document: UiDocument, rawSettings: ExportSettings): ExportResult {
   const settings = normalizeSettings(rawSettings);
   const interactionPlans = collectInteractionPlans(document.nodes);
-  const transition = collectTransitionPlans(document.nodes, settings, interactionPlans, document.warnings);
+  const transition = collectTransitionPlans(document.nodes, settings, interactionPlans);
   const animationPlans = collectAnimationPlans(document.nodes, settings, new Set(transition.animationPlans.keys()));
-  transition.animationPlans.forEach((plan, id) => animationPlans.set(id, plan));
+  transition.animationPlans.forEach((reveal, id) => animationPlans.set(id, mergeRevealPlan(animationPlans.get(id), reveal)));
   const pressPlans = collectPressStatePlans(document.nodes, settings, document.warnings);
   const hasInteractions = hasInteractionPlans(interactionPlans);
   const hasCustomScrollbars = hasCustomScrollbarNodes(document.nodes);
@@ -302,6 +309,13 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   lines.push(...renderVideUtilBindings(settings, { hasInteractions, hasCustomScrollbars, usesRipple, usesAutoScale, hasIdle }));
   lines.push(`local function ${rootFunctionName}(props)`);
   lines.push(indent(1, "props = props or {}"));
+  if (hasTransitions) {
+    lines.push(indent(1, "-- Pass `visible` (a Vide source) to play the @leave exits; shown by default."));
+    lines.push(indent(1, `local ${EXTERNAL_VISIBLE} = props.visible or function()`));
+    lines.push(indent(2, "return true"));
+    lines.push(indent(1, "end"));
+    lines.push("");
+  }
   if (usesAutoScale) {
     lines.push(indent(1, "local screenScale = source(1)"));
     lines.push("");
@@ -469,12 +483,9 @@ function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings, sk
 
   let index = 1;
   const visit = (node: UiNode) => {
-    // `@leave` nodes are handled by the transition system (which owns their
-    // enter + exit), so skip them here to avoid a duplicate mount-only enter.
-    if (skip.has(node.id)) {
-      node.children.forEach(visit);
-      return;
-    }
+    // `@leave` nodes get their enter + exit from the transition system, so they
+    // skip the mount-only enter here but keep hover/press/tint/tilt channels.
+    const ownsEnter = !skip.has(node.id);
 
     const spec = settings.animateTaggedNodes ? node.animation : undefined;
     const tagged = Boolean(spec);
@@ -486,7 +497,7 @@ function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings, sk
 
     const hoverEffect = tagged ? spec?.hover : undefined;
     const pressEffect = tagged ? spec?.press : undefined;
-    const enterEffect = tagged && spec?.enter !== "none" ? spec?.enter : undefined;
+    const enterEffect = ownsEnter && tagged && spec?.enter !== "none" ? spec?.enter : undefined;
     const hoverTint = tagged ? spec?.hoverTint : undefined;
     const pressTint = tagged ? spec?.pressTint : undefined;
     const idle = tagged ? spec?.idle : undefined;
@@ -557,7 +568,7 @@ function collectAnimationPlans(nodes: UiNode[], settings: NormalizedSettings, sk
         progressGetter: fadeGetterName,
         enterVector: slideVector(enterEffect, "enter", slideDistanceFor(enterEffect, params?.enter, settings.slideDistance, node)),
         enterSpin: spinAngle(enterEffect, "enter", params?.enter) || undefined,
-        enterDelay: node.enterDelay,
+        enterDelay: ownsEnter ? node.enterDelay : undefined,
       });
     }
 
@@ -968,10 +979,9 @@ function renderAnimationLocals(plans: Map<string, AnimationPlan>, level: number)
   const lines: string[] = [];
 
   plans.forEach((plan) => {
-    // Transition nodes declare their springs in renderTransitionLocals.
-    if (plan.revealVisibleGetter) {
-      return;
-    }
+    // Transition nodes declare their presence + reveal-scale springs in
+    // renderTransitionLocals; only their own hover/press/tint/tilt springs
+    // (no fade spring, no mount enter) are declared here.
     // `@stagger` children start their mount animation after a delay.
     const delay = plan.enterDelay && plan.enterDelay > 0 ? `, ${round(plan.enterDelay, 3)}` : "";
     if (plan.hasScale) {
@@ -995,16 +1005,16 @@ function renderAnimationLocals(plans: Map<string, AnimationPlan>, level: number)
   return lines;
 }
 
-// Builds an animated show/hide for every `@leave` node that an interaction
-// actually toggles. Returns both the transition plans (for emitting the spring
-// locals + driving effect) and the synthesized AnimationPlans that re-use the
-// existing fade/UIScale rendering. Nodes here are excluded from
-// `collectAnimationPlans` so they don't also get a mount-only enter.
+// Builds an animated show/hide for every `@leave` node. Each one follows the
+// component's external presence (`props.visible`) and, when the design toggles
+// it, its tab/show-hide interaction too. Returns both the transition plans (for
+// emitting the spring locals + driving effect) and the synthesized
+// AnimationPlans that re-use the existing fade/UIScale rendering. Nodes here are
+// excluded from `collectAnimationPlans` so they don't also get a mount-only enter.
 function collectTransitionPlans(
   nodes: UiNode[],
   settings: NormalizedSettings,
   interactionPlans: InteractionPlans,
-  warnings: ConversionWarning[],
 ): { plans: TransitionPlan[]; animationPlans: Map<string, AnimationPlan> } {
   const plans: TransitionPlan[] = [];
   const animationPlans = new Map<string, AnimationPlan>();
@@ -1017,65 +1027,58 @@ function collectTransitionPlans(
     const leave = node.animation?.leave;
     if (leave) {
       const visibility = resolveVisibilityCondition(node, interactionPlans);
-      if (!visibility) {
-        warnings.push({
-          nodeId: node.id,
-          nodeName: node.name,
-          message: `@leave on "${node.name}" has no effect — the node is never hidden by a tab or show/hide interaction.`,
-        });
-      } else {
-        const enter = node.animation?.enter;
-        const hasEnter = Boolean(enter);
-        const params = node.animation?.params;
-        const enterStartScale = enter ? effectScaleParam(enter, params?.enter, getEnterInitialScale(enter, settings)) : 1;
-        const leaveEndScale = effectScaleParam(leave, params?.leave, leaveScaleFor(leave, settings));
-        const hasScale = enterStartScale !== 1 || leaveEndScale !== 1;
-        const base = `${lowerFirst(sanitizeIdentifier(node.name || "Node"))}Reveal${index}`;
-        index += 1;
+      const enter = node.animation?.enter;
+      const hasEnter = Boolean(enter);
+      const params = node.animation?.params;
+      const enterStartScale = enter ? effectScaleParam(enter, params?.enter, getEnterInitialScale(enter, settings)) : 1;
+      const leaveEndScale = effectScaleParam(leave, params?.leave, leaveScaleFor(leave, settings));
+      const hasScale = enterStartScale !== 1 || leaveEndScale !== 1;
+      const base = `${lowerFirst(sanitizeIdentifier(node.name || "Node"))}Reveal${index}`;
+      index += 1;
 
-        const presenceGetter = `${base}Presence`;
-        const presenceSpring = `${base}PresenceSpring`;
-        const scaleGetter = `${base}Scale`;
-        const scaleSpring = `${base}ScaleSpring`;
+      const presenceGetter = `${base}Presence`;
+      const presenceSpring = `${base}PresenceSpring`;
+      const scaleGetter = `${base}Scale`;
+      const scaleSpring = `${base}ScaleSpring`;
 
-        plans.push({
-          nodeId: node.id,
-          presenceGetter,
-          presenceSpring,
-          scaleGetter,
-          scaleSpring,
-          hasScale,
-          presenceInit: visibility.startsShown && !hasEnter ? 1 : 0,
-          scaleInit: hasEnter ? enterStartScale : 1,
-          leaveEndScale,
-          shownExpr: visibility.shownExpr,
-        });
+      plans.push({
+        nodeId: node.id,
+        presenceGetter,
+        presenceSpring,
+        scaleGetter,
+        scaleSpring,
+        hasScale,
+        presenceInit: visibility.startsShown && !hasEnter ? 1 : 0,
+        scaleInit: hasEnter ? enterStartScale : 1,
+        leaveEndScale,
+        shownExpr: visibility.shownExpr,
+      });
 
-        animationPlans.set(node.id, {
-          nodeId: node.id,
-          getterName: hasScale ? scaleGetter : "",
-          springName: hasScale ? scaleSpring : "",
-          fadeGetterName: presenceGetter,
-          revealVisibleGetter: presenceGetter,
-          hoverTintGoal: 0,
-          pressTintGoal: 0,
-          hasScale,
-          hasTint: false,
-          initialScale: 1,
-          restScale: 1,
-          hoverScale: 1,
-          pressScale: 1,
-          hasInteraction: false,
-          // Slides/spins ride the presence spring; the direction depends on
-          // whether the node is currently entering or leaving.
-          progressGetter: presenceGetter,
-          enterVector: slideVector(enter, "enter", slideDistanceFor(enter, params?.enter, settings.slideDistance, node)),
-          leaveVector: slideVector(leave, "leave", slideDistanceFor(leave, params?.leave, settings.slideDistance, node)),
-          enterSpin: spinAngle(enter, "enter", params?.enter) || undefined,
-          leaveSpin: spinAngle(leave, "leave", params?.leave) || undefined,
-          shownExpr: visibility.shownExpr,
-        });
-      }
+      animationPlans.set(node.id, {
+        nodeId: node.id,
+        getterName: "",
+        springName: "",
+        fadeGetterName: presenceGetter,
+        revealVisibleGetter: presenceGetter,
+        revealScaleGetter: hasScale ? scaleGetter : undefined,
+        hoverTintGoal: 0,
+        pressTintGoal: 0,
+        hasScale: false,
+        hasTint: false,
+        initialScale: 1,
+        restScale: 1,
+        hoverScale: 1,
+        pressScale: 1,
+        hasInteraction: false,
+        // Slides/spins ride the presence spring; the direction depends on
+        // whether the node is currently entering or leaving.
+        progressGetter: presenceGetter,
+        enterVector: slideVector(enter, "enter", slideDistanceFor(enter, params?.enter, settings.slideDistance, node)),
+        leaveVector: slideVector(leave, "leave", slideDistanceFor(leave, params?.leave, settings.slideDistance, node)),
+        enterSpin: spinAngle(enter, "enter", params?.enter) || undefined,
+        leaveSpin: spinAngle(leave, "leave", params?.leave) || undefined,
+        shownExpr: visibility.shownExpr,
+      });
     }
 
     node.children.forEach(visit);
@@ -1085,9 +1088,46 @@ function collectTransitionPlans(
   return { plans, animationPlans };
 }
 
-// The Lua condition (Vide source form) that's true while the node should show,
-// plus whether it starts shown — mirrors renderVisibilityExpression's pairing.
-function resolveVisibilityCondition(node: UiNode, plans: InteractionPlans): { shownExpr: string; startsShown: boolean } | undefined {
+// Lays a node's reveal transition over its own animation plan: the presence
+// spring takes over fade, Visible and enter/leave movement, while the node's
+// hover/press scale, tint and tilt springs keep working (a `@leave` button still
+// grows on hover).
+function mergeRevealPlan(own: AnimationPlan | undefined, reveal: AnimationPlan): AnimationPlan {
+  if (!own) {
+    return reveal;
+  }
+  return {
+    ...own,
+    fadeGetterName: reveal.fadeGetterName,
+    fadeSpringName: undefined,
+    revealVisibleGetter: reveal.revealVisibleGetter,
+    revealScaleGetter: reveal.revealScaleGetter,
+    progressGetter: reveal.progressGetter,
+    enterVector: reveal.enterVector,
+    leaveVector: reveal.leaveVector,
+    enterSpin: reveal.enterSpin,
+    leaveSpin: reveal.leaveSpin,
+    shownExpr: reveal.shownExpr,
+    enterEffect: undefined,
+    enterDelay: undefined,
+  };
+}
+
+// The Lua condition (Vide source form) that's true while a `@leave` node should
+// show, plus whether it starts shown. Always gated by the component's external
+// presence source (`props.visible`), so game code can play every exit by hiding
+// the whole screen; an in-design tab/show-hide interaction narrows it further.
+function resolveVisibilityCondition(node: UiNode, plans: InteractionPlans): { shownExpr: string; startsShown: boolean } {
+  const internal = resolveInteractionVisibility(node, plans);
+  if (!internal) {
+    return { shownExpr: `${EXTERNAL_VISIBLE}()`, startsShown: true };
+  }
+  return { shownExpr: `${EXTERNAL_VISIBLE}() and ${internal.shownExpr}`, startsShown: internal.startsShown };
+}
+
+// The in-design interaction (tab `@panel` or `@show`/`@hide`/`@toggle` target)
+// that hides the node, if any — mirrors renderVisibilityExpression's pairing.
+function resolveInteractionVisibility(node: UiNode, plans: InteractionPlans): { shownExpr: string; startsShown: boolean } | undefined {
   for (const interaction of node.interactions) {
     if (interaction.type === "tab" && interaction.role === "panel") {
       const plan = plans.tabs.get(interaction.group);
@@ -1299,6 +1339,7 @@ function resolveMotion(
   const ownTint = plan?.tintGetterName ? signalTerm(plan.tintGetterName) : undefined;
   const ownScales: Term[] = [
     ...(plan?.hasScale && plan.getterName ? [signalTerm(plan.getterName)] : []),
+    ...(plan?.revealScaleGetter ? [signalTerm(plan.revealScaleGetter)] : []),
     ...idleScaleTerms(CLOCK, idle, node.animation?.params),
   ];
 

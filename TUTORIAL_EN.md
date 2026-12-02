@@ -565,7 +565,7 @@ A child's own `@enter` wins; `@stagger` only adds the delay. `@static` children 
 
 ### Exit animations (`@leave`)
 
-`@enter:*` plays once when the element appears. `@leave:*` is its exit counterpart: when an interaction would hide the element (a tab `@panel` switching away, or a `@show`/`@hide`/`@toggle` target), the plugin **plays the element out** (fade/pop) and only then hides it, instead of snapping `Visible = false`. A presence spring keeps the node mounted until the exit finishes; re-shows animate too.
+`@enter:*` plays once when the element appears. `@leave:*` is its exit counterpart: when an interaction would hide the element (a tab `@panel` switching away, or a `@show`/`@hide`/`@toggle` target) or game code hides the screen through its `visible` prop (see below), the plugin **plays the element out** (fade/pop) and only then hides it, instead of snapping `Visible = false`. A presence spring keeps the node mounted until the exit finishes; re-shows animate too.
 
 ```txt
 Weapons Panel @panel:weapons @enter:fade @leave:fade
@@ -574,8 +574,28 @@ Reward Popup  @hidden:reward @enter:pop  @leave:shrink
 
 - Enter and leave are independent — `@enter:pop @leave:fade` is fine.
 - `@leave:fade` fades the layer **together with its content** (see "Parent animations and `@static`"); `@leave:pop` / `shrink` / `grow` scale the whole subtree via `UIScale`; `@leave:slide-*` / `spin` move/spin out while fading.
-- `@leave` only does something on a layer an interaction hides (a `@panel` or a `@show`/`@hide`/`@toggle` target). On any other layer it is reported as a warning and ignored.
+- A `@leave` button keeps its hover/press/tint feedback — the exit only takes over transparency, `Visible` and movement.
 - Needs `Animations -> Provider -> Ripple`; with animations off, hiding stays instant.
+
+#### Hiding the whole screen from game code (`visible` prop)
+
+Every `@leave` layer also follows the component's **`visible`** prop, so game code can play all the exits at once (e.g. a HUD that disappears when the player leaves a table). Vide: pass a source (`HudView({ visible = present })`); React: pass a boolean (`visible = false`). It defaults to shown, so existing code keeps working. On a tab/`@show` target both conditions must be true.
+
+To destroy the screen *after* the exit, use Vide's `show`: its component gets a `present` source and may return a destroy delay. `VideUtil.EXIT_DURATION` is how long the exit takes (re-save `VideUtil.luau` after updating the plugin):
+
+```lua
+local VideUtil = require("@shared/utils/VideUtil")
+
+local function HudLayer(data: () -> Data, present: () -> boolean)
+    local view = HudView({ visible = present })
+    -- … bind data onto view …
+    return view, VideUtil.EXIT_DURATION
+end
+
+vide.show(data, HudLayer)
+```
+
+Layers with only `@enter` (no `@leave`) don't animate out — they stay until the screen is destroyed.
 
 ### Forcing AnchorPoint
 

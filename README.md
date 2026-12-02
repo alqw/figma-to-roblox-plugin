@@ -194,7 +194,7 @@ Scale (drives `UIScale`):
 - `@hover:grow` / `@hover:shrink`
 - `@press:grow` / `@press:shrink`
 - `@enter:pop` / `@enter:fade` — entrance, plays when the layer appears
-- `@leave:fade` / `@leave:pop` / `@leave:shrink` / `@leave:grow` — exit, plays when an interaction hides the layer
+- `@leave:fade` / `@leave:pop` / `@leave:shrink` / `@leave:grow` — exit, plays when an interaction or the game (`visible` prop) hides the layer
 - `@animate` — shorthand for `@hover:grow + @press:shrink`
 
 Color (drives `BackgroundColor3`):
@@ -208,7 +208,7 @@ Scale and color effects combine on a single node — `Button / Play @hover:grow 
 
 ### Exit animations (`@leave`)
 
-`@enter:*` plays once when the UI appears. `@leave:*` is its exit counterpart: when an interaction would hide the layer — a tab `@panel` switching away, or a `@show`/`@hide`/`@toggle` target — the plugin animates the layer out (fade/pop) and only then hides it, instead of snapping `Visible = false`. A presence spring keeps the node mounted until the exit finishes, and re-shows animate too.
+`@enter:*` plays once when the UI appears. `@leave:*` is its exit counterpart: when an interaction would hide the layer — a tab `@panel` switching away, or a `@show`/`@hide`/`@toggle` target — or game code hides the screen through its `visible` prop (see below), the plugin animates the layer out (fade/pop) and only then hides it, instead of snapping `Visible = false`. A presence spring keeps the node mounted until the exit finishes, and re-shows animate too.
 
 ```txt
 Weapons Panel @panel:weapons @enter:fade @leave:fade
@@ -217,7 +217,27 @@ Reward Popup  @hidden:reward @enter:pop  @leave:shrink
 
 - Enter and leave are independent — `@enter:pop @leave:fade` is fine.
 - `@leave:fade` fades the layer's **own** fill; `@leave:pop` / `shrink` / `grow` use `UIScale`, which scales the **whole subtree** — so for a panel with content, prefer a scale effect (or combine enter/leave so the children move).
-- `@leave` only does something on a layer an interaction hides (a `@panel` or `@show`/`@hide`/`@toggle` target). On any other layer it's reported as a warning and ignored.
+- A `@leave` button keeps its hover/press/tint feedback — the exit only takes over fade, `Visible` and movement.
+
+#### Hiding the whole screen from game code (`visible` prop)
+
+Every `@leave` layer also follows the component's **`visible`** prop, so game code can play all the exits at once — e.g. a HUD that disappears when the player leaves a table. Vide: pass a source (`HudView({ visible = present })`); React: pass a boolean (`visible = false`). It defaults to shown, so existing code keeps working. On a tab/`@show` target both must be true.
+
+To unmount the screen *after* the exit, use Vide's `show`: its component gets a `present` source and may return a destroy delay. `VideUtil.EXIT_DURATION` (re-save `VideUtil.luau` after updating the plugin) is how long the exit takes:
+
+```lua
+local VideUtil = require("@shared/utils/VideUtil")
+
+local function HudLayer(data: () -> Data, present: () -> boolean)
+    local view = HudView({ visible = present })
+    -- … bind data onto view …
+    return view, VideUtil.EXIT_DURATION
+end
+
+vide.show(data, HudLayer)
+```
+
+Layers with only `@enter` (no `@leave`) don't animate out — they stay until the screen is destroyed.
 - Needs `Animations -> Provider -> Ripple`; with animations off, hiding stays instant.
 
 `AnchorPoint` for the animated node defaults to `(0.5, 0.5)` so the scale grows from the center (toggle `Center AnchorPoint on animated` in the plugin to opt out). For non-default anchors, force one with `@anchor:center`, `@anchor:tl`, `@anchor:tr`, `@anchor:bl`, `@anchor:br`, `@anchor:t`, `@anchor:b`, `@anchor:l`, `@anchor:r` — this wins over both auto-center and Figma constraints, useful when the layer is inside Auto Layout (where Figma hides the Constraints panel).

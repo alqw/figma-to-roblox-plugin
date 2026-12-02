@@ -125,13 +125,63 @@ for (const [family, expected] of [["Special Elite", "SpecialElite"], ["Permanent
   const text = makeNode({id: "handwritten", name: "Handwritten", figmaType: "TEXT", kind: "text", text: {characters: "Pool cleanup", fontFamily: family, fontStyle: "Regular", fontSize: 20, horizontalAlign: "left", verticalAlign: "top"}});
   for (const generate of [generateVide, generateReactRoblox]) {
     const code = generate({...document, nodes: [text]}, commonSettings).code;
-    assert.ok(code.includes(`Font = Enum.Font.${expected},`), `${family} should retain its native Roblox font in both frameworks`);
+    assert.ok(code.includes(`"rbxasset://fonts/families/${expected}.json"`), `${family} should retain its native Roblox font in both frameworks`);
   }
 }
 
 for (const generate of [generateVide, generateReactRoblox]) {
   const code=generate(document,{...commonSettings,includeScreenGui:true}).code;
   assert.match(code,/ZIndexBehavior = Enum\.ZIndexBehavior\.Sibling,/u,'Nested text must render above its own paper background');
+}
+
+// @leave without an in-design interaction follows the external `visible` prop.
+{
+  const animatedSettings = { ...commonSettings, animationProvider: "ripple", animateTaggedNodes: true };
+  const panel = makeNode({ id: "panel", name: "Panel", animation: { enter: "pop", leave: "fade" } });
+  const leaveDocument = { ...document, nodes: [panel], warnings: [] };
+
+  const vide = generateVide(leaveDocument, { ...animatedSettings, target: "vide" });
+  assert.match(vide.code, /local visible = props\.visible or function\(\)\n\s+return true\n\s+end/u, "Vide should default the external presence to shown");
+  assert.match(vide.code, /local shown = visible\(\)\n/u, "Vide @leave should follow the external presence source");
+  assert.match(vide.code, /panelReveal1PresenceSpring = useSpring\(0, springConfig\)/u, "Vide @enter + @leave should start hidden and animate in");
+  assert.ok(!vide.warnings.some((w) => w.message.includes("@leave")), "Vide @leave should no longer warn without an interaction");
+
+  const react = generateReactRoblox(leaveDocument, { ...animatedSettings, target: "react-roblox" });
+  assert.match(react.code, /local visible = props\.visible ~= false/u, "React should default the external presence to shown");
+  assert.match(react.code, /local shown = visible\n/u, "React @leave should follow the external presence flag");
+  assert.match(react.code, /end, \{ visible \}\)/u, "React @leave effect should re-run when visible changes");
+}
+
+// @leave on an in-design show/hide target is gated by both the interaction and `visible`.
+{
+  const animatedSettings = { ...commonSettings, animationProvider: "ripple", animateTaggedNodes: true };
+  const opener = makeNode({ id: "opener", name: "Open Button", kind: "button", interactions: [{ type: "visibility", role: "trigger", action: "toggle", target: "reward" }] });
+  const popup = makeNode({ id: "popup", name: "Popup", animation: { leave: "shrink" }, interactions: [{ type: "visibility", role: "target", target: "reward", defaultVisible: false }] });
+  const both = { ...document, nodes: [makeNode({ id: "screen", name: "Screen", width: 100, height: 100, children: [opener, popup] })], warnings: [] };
+
+  const vide = generateVide(both, { ...animatedSettings, target: "vide" }).code;
+  assert.match(vide, /local shown = visible\(\) and rewardVisible\(\)/u, "Vide should combine external presence with the interaction");
+  const react = generateReactRoblox(both, { ...animatedSettings, target: "react-roblox" }).code;
+  assert.match(react, /local shown = visible and rewardVisible/u, "React should combine external presence with the interaction");
+  assert.match(react, /end, \{ visible, rewardVisible \}\)/u, "React effect should depend on both values");
+}
+
+// A `@leave` button keeps its hover/press feedback alongside the reveal transition.
+{
+  const animatedSettings = { ...commonSettings, animationProvider: "ripple", animateTaggedNodes: true };
+  const button = makeNode({ id: "leave", name: "LeaveButton", kind: "button", animation: { hover: "grow", press: "shrink", enter: "slide-right", leave: "shrink" } });
+  const buttonDocument = { ...document, nodes: [button], warnings: [] };
+
+  const vide = generateVide(buttonDocument, { ...animatedSettings, target: "vide" }).code;
+  assert.match(vide, /changed\("GuiState"/u, "Vide @leave button should keep its GuiState handler");
+  assert.match(vide, /Scale = function\(\) return \(leaveButtonMotion1Scale\(\)\) \* \(leaveButtonReveal1Scale\(\)\) end,/u, "Vide UIScale should multiply hover/press and reveal scale");
+  assert.match(vide, /Visible = function\(\) return leaveButtonReveal1Presence\(\) > 0\.001 end,/u, "Vide @leave button should hide after its exit");
+  assert.ok(!/leaveButtonMotion1Fade/u.test(vide), "Vide @leave button should not also get a mount-only fade");
+
+  const react = generateReactRoblox(buttonDocument, { ...animatedSettings, target: "react-roblox" }).code;
+  assert.match(react, /\[React\.Change\.GuiState\]/u, "React @leave button should keep its GuiState handler");
+  assert.match(react, /leaveButtonReveal1Scale/u, "React UIScale should include the reveal scale");
+  assert.ok(!/leaveButtonMotion1Fade/u.test(react), "React @leave button should not also get a mount-only fade");
 }
 
 console.log("Plugin generator tests passed.");
