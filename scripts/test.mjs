@@ -184,6 +184,24 @@ for (const generate of [generateVide, generateReactRoblox]) {
   assert.ok(!/leaveButtonMotion1Fade/u.test(react), "React @leave button should not also get a mount-only fade");
 }
 
+// @stagger delays reach @leave layers: the show waits, the hide does not.
+{
+  const animatedSettings = { ...commonSettings, animationProvider: "ripple", animateTaggedNodes: true };
+  const first = makeNode({ id: "first", name: "First", animation: { enter: "fade", leave: "fade" }, enterDelay: 0 });
+  const second = makeNode({ id: "second", name: "Second", animation: { enter: "fade", leave: "fade" }, enterDelay: 0.06 });
+  const list = { ...document, nodes: [makeNode({ id: "list", name: "List", width: 100, height: 100, children: [first, second] })], warnings: [] };
+
+  const vide = generateVide(list, { ...animatedSettings, target: "vide" }).code;
+  assert.match(vide, /local delayShow = VideUtil\.delayShow/u, "Vide should import delayShow when a @leave layer is staggered");
+  assert.match(vide, /local secondReveal2Apply = delayShow\(0\.06, function\(shown\)\n\s+secondReveal2PresenceSpring:setGoal\(shown and 1 or 0\)/u, "Vide staggered @leave should delay its show");
+  assert.match(vide, /secondReveal2Apply\(visible\(\)\)/u, "Vide staggered @leave should still follow visible");
+  assert.match(vide, /effect\(function\(\)\n\s+local shown = visible\(\)\n\s+firstReveal1PresenceSpring/u, "Vide unstaggered @leave keeps the plain effect");
+
+  const react = generateReactRoblox(list, { ...animatedSettings, target: "react-roblox" }).code;
+  assert.match(react, /local pending = task\.delay\(0\.06, function\(\)/u, "React staggered @leave should delay its show");
+  assert.match(react, /task\.cancel\(pending\)/u, "React staggered @leave should cancel a pending show");
+}
+
 console.log("Plugin generator tests passed.");
 
 function makeNode(overrides) {

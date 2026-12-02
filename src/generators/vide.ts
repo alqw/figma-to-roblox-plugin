@@ -190,6 +190,10 @@ type TransitionPlan = {
   scaleInit: number;
   leaveEndScale: number;
   shownExpr: string;
+  // Seconds the show side waits (`@stagger` children); hides stay immediate.
+  enterDelay?: number;
+  // The `VideUtil.delayShow` callback name when `enterDelay` is set.
+  applyName?: string;
 };
 
 type CustomScrollbarTrack = {
@@ -306,7 +310,7 @@ export function generateVide(document: UiDocument, rawSettings: ExportSettings):
   lines.push("");
   // Shared UI helpers live in one module (settings.videUtilRequirePath) instead
   // of being inlined into every screen — emit only the bindings this screen uses.
-  lines.push(...renderVideUtilBindings(settings, { hasInteractions, hasCustomScrollbars, usesRipple, usesAutoScale, hasIdle }));
+  lines.push(...renderVideUtilBindings(settings, { hasInteractions, hasCustomScrollbars, usesRipple, usesAutoScale, hasIdle, hasDelayedReveal: transition.plans.some((plan) => plan.applyName) }));
   lines.push(`local function ${rootFunctionName}(props)`);
   lines.push(indent(1, "props = props or {}"));
   if (hasTransitions) {
@@ -947,7 +951,7 @@ function autoScaleEnabledFor(context: RenderContext, settings: NormalizedSetting
 // helpers this screen actually uses; the call sites keep the same bare names.
 function renderVideUtilBindings(
   settings: NormalizedSettings,
-  needs: { hasInteractions: boolean; hasCustomScrollbars: boolean; usesRipple: boolean; usesAutoScale: boolean; hasIdle: boolean },
+  needs: { hasInteractions: boolean; hasCustomScrollbars: boolean; usesRipple: boolean; usesAutoScale: boolean; hasIdle: boolean; hasDelayedReveal: boolean },
 ): string[] {
   const bindings: string[] = [];
   if (needs.hasInteractions) {
@@ -960,6 +964,9 @@ function renderVideUtilBindings(
     bindings.push("local fadeTransparency = VideUtil.fadeTransparency");
     bindings.push("local tintColor = VideUtil.tintColor");
     bindings.push("local startAnimation = VideUtil.startAnimation");
+  }
+  if (needs.hasDelayedReveal) {
+    bindings.push("local delayShow = VideUtil.delayShow");
   }
   if (needs.hasIdle) {
     bindings.push("local useClock = VideUtil.useClock");
@@ -1035,6 +1042,7 @@ function collectTransitionPlans(
       const hasScale = enterStartScale !== 1 || leaveEndScale !== 1;
       const base = `${lowerFirst(sanitizeIdentifier(node.name || "Node"))}Reveal${index}`;
       index += 1;
+      const delay = node.enterDelay && node.enterDelay > 0 ? node.enterDelay : undefined;
 
       const presenceGetter = `${base}Presence`;
       const presenceSpring = `${base}PresenceSpring`;
@@ -1052,6 +1060,8 @@ function collectTransitionPlans(
         scaleInit: hasEnter ? enterStartScale : 1,
         leaveEndScale,
         shownExpr: visibility.shownExpr,
+        enterDelay: delay,
+        applyName: delay ? `${base}Apply` : undefined,
       });
 
       animationPlans.set(node.id, {
@@ -1160,12 +1170,23 @@ function renderTransitionLocals(plans: TransitionPlan[], level: number): string[
     if (plan.hasScale) {
       lines.push(indent(level, `local ${plan.scaleGetter}, ${plan.scaleSpring} = useSpring(${round(plan.scaleInit, 3)}, springConfig)`));
     }
+    const goals = (depth: number) => [
+      indent(depth, `${plan.presenceSpring}:setGoal(shown and 1 or 0)`),
+      ...(plan.hasScale ? [indent(depth, `${plan.scaleSpring}:setGoal(shown and 1 or ${round(plan.leaveEndScale, 3)})`)] : []),
+    ];
+    if (plan.applyName && plan.enterDelay) {
+      // `@stagger`: the show waits its turn; a hide cancels it and runs now.
+      lines.push(indent(level, `local ${plan.applyName} = delayShow(${round(plan.enterDelay, 3)}, function(shown)`));
+      lines.push(...goals(level + 1));
+      lines.push(indent(level, "end)"));
+      lines.push(indent(level, "effect(function()"));
+      lines.push(indent(level + 1, `${plan.applyName}(${plan.shownExpr})`));
+      lines.push(indent(level, "end)"));
+      return;
+    }
     lines.push(indent(level, "effect(function()"));
     lines.push(indent(level + 1, `local shown = ${plan.shownExpr}`));
-    lines.push(indent(level + 1, `${plan.presenceSpring}:setGoal(shown and 1 or 0)`));
-    if (plan.hasScale) {
-      lines.push(indent(level + 1, `${plan.scaleSpring}:setGoal(shown and 1 or ${round(plan.leaveEndScale, 3)})`));
-    }
+    lines.push(...goals(level + 1));
     lines.push(indent(level, "end)"));
   });
   return lines;

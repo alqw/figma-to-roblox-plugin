@@ -194,6 +194,8 @@ type TransitionPlan = {
   leaveEndScale: number;
   shownExpr: string;
   deps: string[];
+  // Seconds the show side waits (`@stagger` children); hides stay immediate.
+  enterDelay?: number;
 };
 
 type CustomScrollbarTrack = {
@@ -563,6 +565,7 @@ function collectTransitionPlans(
         leaveEndScale,
         shownExpr: visibility.shownExpr,
         deps: visibility.deps,
+        enterDelay: node.enterDelay && node.enterDelay > 0 ? node.enterDelay : undefined,
       });
 
       animationPlans.set(node.id, {
@@ -676,12 +679,27 @@ function renderTransitionLocals(plans: TransitionPlan[], level: number): string[
     if (plan.hasScale) {
       lines.push(indent(level, `local ${plan.scaleBinding}, ${plan.scaleSpring} = useRippleSpring(${round(plan.scaleInit, 3)})`));
     }
+    const goals = (depth: number) => [
+      indent(depth, `${plan.presenceSpring}:setGoal(shown and 1 or 0)`),
+      ...(plan.hasScale ? [indent(depth, `${plan.scaleSpring}:setGoal(shown and 1 or ${round(plan.leaveEndScale, 3)})`)] : []),
+    ];
     lines.push(indent(level, "React.useEffect(function()"));
     lines.push(indent(level + 1, `local shown = ${plan.shownExpr}`));
-    lines.push(indent(level + 1, `${plan.presenceSpring}:setGoal(shown and 1 or 0)`));
-    if (plan.hasScale) {
-      lines.push(indent(level + 1, `${plan.scaleSpring}:setGoal(shown and 1 or ${round(plan.leaveEndScale, 3)})`));
+    if (plan.enterDelay) {
+      // `@stagger`: the show waits its turn; the effect cleanup cancels it
+      // when the condition flips back before it fires.
+      lines.push(indent(level + 1, "if shown then"));
+      lines.push(indent(level + 2, `local pending = task.delay(${round(plan.enterDelay, 3)}, function()`));
+      lines.push(...goals(level + 3));
+      lines.push(indent(level + 2, "end)"));
+      lines.push(indent(level + 2, "return function()"));
+      lines.push(indent(level + 3, 'if coroutine.status(pending) == "suspended" then'));
+      lines.push(indent(level + 4, "task.cancel(pending)"));
+      lines.push(indent(level + 3, "end"));
+      lines.push(indent(level + 2, "end"));
+      lines.push(indent(level + 1, "end"));
     }
+    lines.push(...goals(level + 1));
     lines.push(indent(level, `end, { ${plan.deps.join(", ")} })`));
   });
   return lines;

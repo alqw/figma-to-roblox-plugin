@@ -263,6 +263,32 @@ function VideUtil.startAnimation(goal: number, delay: number?)
 	end
 end
 
+-- Wraps a @leave transition's goal setter for @stagger children: a show waits
+-- \`delay\` seconds for its turn, a hide runs at once and cancels a pending show.
+-- Call inside a component; a pending show is cancelled with its scope.
+function VideUtil.delayShow(delay: number, apply: (shown: boolean) -> ()): (shown: boolean) -> ()
+	local pending: thread? = nil
+	local function cancel()
+		if pending then
+			task.cancel(pending)
+			pending = nil
+		end
+	end
+	cleanup(cancel)
+
+	return function(shown: boolean)
+		cancel()
+		if not shown then
+			apply(false)
+			return
+		end
+		pending = task.delay(delay, function()
+			pending = nil
+			apply(true)
+		end)
+	end
+end
+
 -- Seconds since mount as a Vide source, ticking every frame (drives @idle
 -- loops). Call inside a component; the connection is cleaned up with its scope.
 function VideUtil.useClock(): () -> number
