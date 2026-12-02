@@ -11,7 +11,7 @@ const compiled = await build({
       'export { generateVide } from "./src/generators/vide.ts";',
       'export { generateReactRoblox } from "./src/generators/reactRoblox.ts";',
       'export { figmaRotationToRoblox, rotatedTopLeftOffset } from "./src/generators/rotation.ts";',
-      'export { cleanNodeName } from "./src/extract.ts";',
+      'export { applyStagger, cleanNodeName } from "./src/extract.ts";',
     ].join("\n"),
     resolveDir: root,
     sourcefile: "generator-tests.ts",
@@ -25,7 +25,7 @@ const compiled = await build({
 });
 
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].contents).toString("base64")}`;
-const { cleanNodeName, generateReactRoblox, generateVide, figmaRotationToRoblox, rotatedTopLeftOffset } = await import(moduleUrl);
+const { applyStagger, cleanNodeName, generateReactRoblox, generateVide, figmaRotationToRoblox, rotatedTopLeftOffset } = await import(moduleUrl);
 
 assert.equal(cleanNodeName("Scrollbar Thumb @scrollthumb"), "Scrollbar Thumb");
 assert.equal(cleanNodeName("Quest List @scroll:y @scrollbar:thin"), "Quest List");
@@ -200,6 +200,20 @@ for (const generate of [generateVide, generateReactRoblox]) {
   const react = generateReactRoblox(list, { ...animatedSettings, target: "react-roblox" }).code;
   assert.match(react, /local pending = task\.delay\(0\.06, function\(\)/u, "React staggered @leave should delay its show");
   assert.match(react, /task\.cancel\(pending\)/u, "React staggered @leave should cancel a pending show");
+}
+
+
+// @stagger order: free layout goes top-down in the layers panel (reverse of
+// Figma's children), Auto Layout goes in layout order.
+{
+  const kids = () => ["Bottom", "Middle", "Top"].map((name) => makeNode({ id: name, name }));
+  const free = makeNode({ id: "free", name: "Free", stagger: { delay: 0.1 }, children: kids() });
+  applyStagger(free);
+  assert.deepEqual(free.children.map((c) => [c.name, c.enterDelay]), [["Bottom", 0.2], ["Middle", 0.1], ["Top", 0]], "free-layout stagger should start at the top layer");
+
+  const list = makeNode({ id: "list", name: "List", stagger: { delay: 0.1 }, layout: { direction: "vertical", itemSpacing: 0 }, children: kids() });
+  applyStagger(list);
+  assert.deepEqual(list.children.map((c) => [c.name, c.enterDelay]), [["Bottom", 0], ["Middle", 0.1], ["Top", 0.2]], "Auto Layout stagger should follow layout order");
 }
 
 console.log("Plugin generator tests passed.");

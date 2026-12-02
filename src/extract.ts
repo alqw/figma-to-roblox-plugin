@@ -631,12 +631,16 @@ function readStagger(name: string): UiNode["stagger"] {
 // Resolves a `@stagger` container into per-child delays. Children without their
 // own `@enter` get the stagger's effect (default `fade`), so `List @stagger` is
 // enough to reveal the items one by one. `@static` children are skipped.
-function applyStagger(node: UiNode): void {
+// Order: an Auto Layout container goes in layout order (first item on screen
+// first); a free-layout one goes top-down as the layers panel lists it, which
+// is the reverse of Figma's `children` (bottom layer first).
+export function applyStagger(node: UiNode): void {
   if (!node.stagger) {
     return;
   }
+  const ordered = node.layout ? node.children : [...node.children].reverse();
   let order = 0;
-  for (const child of node.children) {
+  for (const child of ordered) {
     if (child.animationStatic || !child.visible) {
       continue;
     }

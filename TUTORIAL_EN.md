@@ -561,7 +561,7 @@ Items @stagger:slide-up @stagger:0.1
 
 A child's own `@enter` wins; `@stagger` only adds the delay. `@static` children are skipped.
 
-The order is **bottom-up in the layers panel** (the bottom layer goes first — Figma's `children` order, which is also draw order). The delay only applies to the container's **direct children**. On children with `@leave` only the show is delayed (on mount and on every re-show through `visible`); exits all start at once.
+The order: in a free-layout container, **top-down as the layers panel lists it** (the top layer goes first); in an Auto Layout container, layout order (the first item on screen goes first). The delay only applies to the container's **direct children**. On children with `@leave` only the show is delayed (on mount and on every re-show through `visible`); exits all start at once.
 
 > Elements with only `@enter` (no hover/press) no longer get `Active = true` and an empty `GuiState` handler — they don't swallow clicks.
 
