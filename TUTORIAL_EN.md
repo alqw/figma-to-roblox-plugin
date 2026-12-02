@@ -270,6 +270,10 @@ Inside camelCase only the **last** word counts, so `ButtonLabel`, `ButtonIcon`, 
 
 Normal Frames become `Frame`, Text layers become `TextLabel`, and image/vector layers become `ImageLabel`.
 
+### Instance names: PascalCase by default
+
+The Roblox `Name` of every instance is converted to **PascalCase** (`Framework -> Instance names`): `leave button` → `LeaveButton`, `Button / Primary` → `ButtonPrimary`, `shop_item-2` → `ShopItem2`, `HUD bar` → `HUDBar`. Tags are stripped first. Pick `Keep Figma layer names` to emit names exactly as in Figma. Image asset keys / PNG file names always keep the original layer name.
+
 ## 7. Sizing
 
 The plugin has a `Sizing` section.

@@ -270,6 +270,10 @@ ItemsScrollFrame   → ScrollingFrame
 
 Обычные Frames станут `Frame`, Text станет `TextLabel`, картинки и векторы станут `ImageLabel`.
 
+### Имена инстансов: по умолчанию PascalCase
+
+`Name` каждого инстанса в Roblox приводится к **PascalCase** (`Framework -> Instance names`): `leave button` → `LeaveButton`, `Button / Primary` → `ButtonPrimary`, `shop_item-2` → `ShopItem2`, `HUD bar` → `HUDBar`. Теги удаляются заранее. Вариант `Keep Figma layer names` оставляет имена как в Figma. Ключи ассетов и имена PNG всегда берутся из исходного имени слоя.
+
 ## 7. Адаптивность
 
 В плагине есть секция `Sizing`.

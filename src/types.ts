@@ -299,6 +299,10 @@ export type ExportSettings = {
   // non-`"off"` value also switches the return to the `{ render = … }` table.
   ignoreGuiInset: "off" | "true" | "false";
   rootName: string;
+  // Instance `Name` style. `"pascal"` (default) turns `leave button` into
+  // `LeaveButton`; `"original"` keeps the Figma layer name (tags stripped).
+  // Applied to the IR in main.ts (`applyInstanceNameStyle`) before generation.
+  instanceNameStyle: "pascal" | "original";
   sizingMode: "offset" | "scale";
   rootSizing: "fill" | "design";
   useFigmaConstraints: boolean;

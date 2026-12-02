@@ -4,6 +4,7 @@ import { generateReactRoblox } from "./generators/reactRoblox";
 import { generateUiLabsStory } from "./generators/uiLabsStory";
 import { generateVide } from "./generators/vide";
 import { generateVideUtil } from "./generators/videUtil";
+import { applyInstanceNameStyle } from "./naming";
 import type { ExportedAssetFile, ExportSettings, UiDocument } from "./types";
 
 declare const __html__: string;
@@ -55,6 +56,7 @@ figma.ui.onmessage = async (message: PluginMessage) => {
     }
 
     const document = await extractSelection(selection);
+    applyInstanceNameStyle(document, message.settings.instanceNameStyle);
     applyAsphaltAssetPaths(document, message.settings);
 
     const result = message.settings.target === "react-roblox" ? generateReactRoblox(document, message.settings) : generateVide(document, message.settings);

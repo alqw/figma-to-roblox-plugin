@@ -213,6 +213,7 @@ const DEFAULT_SETTINGS: NormalizedSettings = {
   mobileOnly: false,
   ignoreGuiInset: "off",
   rootName: "App",
+  instanceNameStyle: "pascal",
   sizingMode: "scale",
   rootSizing: "fill",
   useFigmaConstraints: true,
@@ -2187,7 +2188,8 @@ function automaticSizeEnum(axis: ScrollAxis): string {
 }
 
 function generatedScrollerName(node: UiNode): string {
-  return `${node.name} Scroll`;
+  // Space only when the node name already has spaces (original naming style).
+  return /\s/.test(node.name) ? `${node.name} Scroll` : `${node.name}Scroll`;
 }
 
 function renderLayout(layout: LayoutValue, level: number, scaled: boolean, parentWidth: number, parentHeight: number): string[] {

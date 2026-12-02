@@ -324,6 +324,38 @@
         align-items: baseline;
       }
       .help-grid code { white-space: nowrap; }
+
+      /* Docs tab: long-form reference. Reuses .help-body typography. */
+      .docs-body { gap: 18px; line-height: 1.55; }
+      .docs-body h2 {
+        margin: 0 0 6px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--border);
+        font-size: 12.5px;
+        font-weight: 650;
+      }
+      .docs-body h3 { margin: 10px 0 4px; }
+      .docs-body p + p { margin-top: 6px; }
+      .docs-body ul, .docs-body ol { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+      .docs-body li + li { margin-top: 2px; }
+      .docs-body strong { color: var(--text); font-weight: 600; }
+      .docs-body pre {
+        margin: 6px 0 0;
+        padding: 8px 10px;
+        overflow-x: auto;
+        background: var(--chip);
+        border-radius: 4px;
+        font: 10.5px/1.5 "JetBrains Mono", Consolas, monospace;
+        white-space: pre;
+      }
+      .docs-body pre code { padding: 0; background: none; }
+      .docs-body table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 10.5px; }
+      .docs-body th, .docs-body td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+      .docs-body th { font-weight: 600; }
+      .docs-body td { color: var(--muted); }
+      .docs-toc { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+      .docs-toc a { color: var(--brand); text-decoration: none; font-size: 10.5px; }
+      .docs-toc a:hover { text-decoration: underline; }
     </style>
   </head>
   <body>
@@ -351,6 +383,13 @@
               <div class="field">
                 <label for="rootName">Component name</label>
                 <input id="rootName" name="rootName" type="text" value="App" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="instanceNameStyle">Instance names</label>
+                <select id="instanceNameStyle" name="instanceNameStyle">
+                  <option value="pascal" selected>PascalCase (leave button → LeaveButton)</option>
+                  <option value="original">Keep Figma layer names</option>
+                </select>
               </div>
               <label class="check"><input name="includeScreenGui" type="checkbox" /> Wrap in ScreenGui</label>
               <label class="check"><input name="includeStory" type="checkbox" /> Generate .story.luau (Flipbook)</label>
@@ -533,6 +572,7 @@
             <button class="tab" data-tab="assets">Assets<span class="badge" id="badgeAssets">0</span></button>
             <button class="tab" data-tab="ir">IR</button>
             <button class="tab" data-tab="help">Help</button>
+            <button class="tab" data-tab="docs">Docs</button>
             <span class="status" id="status">Ready</span>
           </section>
 
@@ -700,6 +740,324 @@
                 </div>
               </div>
             </section>
+            <section class="view" data-view="docs">
+              <div class="help-body docs-body" id="docsBody">
+                <div>
+                  <h2>Figma → Roblox: documentation</h2>
+                  <p>This plugin turns a selected Figma frame into a ready-to-use Roblox <strong>Luau</strong> module for <strong>Vide</strong> or <strong>React Luau</strong>. The output is plain <code>.luau</code> for a Rojo + Wally project — no roblox-ts. The <em>Help</em> tab is the short tag cheat-sheet; this tab explains how everything works.</p>
+                  <nav class="docs-toc">
+                    <a href="#docs-start">Quick start</a>
+                    <a href="#docs-design">Designing in Figma</a>
+                    <a href="#docs-naming">Naming layers</a>
+                    <a href="#docs-kinds">Element kinds</a>
+                    <a href="#docs-tags">Tag syntax</a>
+                    <a href="#docs-scroll">Scrolling</a>
+                    <a href="#docs-layout">Auto Layout</a>
+                    <a href="#docs-sizing">Sizing &amp; scaling</a>
+                    <a href="#docs-text">Text &amp; fonts</a>
+                    <a href="#docs-interactions">Tabs &amp; show/hide</a>
+                    <a href="#docs-anim">Animations</a>
+                    <a href="#docs-pressed">Pressed states</a>
+                    <a href="#docs-assets">Images &amp; assets</a>
+                    <a href="#docs-settings">Settings reference</a>
+                    <a href="#docs-output">Using the output</a>
+                    <a href="#docs-trouble">Troubleshooting</a>
+                  </nav>
+                </div>
+
+                <div id="docs-start">
+                  <h2>1. Quick start</h2>
+                  <ol>
+                    <li>Build a screen in Figma from <strong>Frames</strong>, Text layers and Auto Layout.</li>
+                    <li>Name layers so the plugin knows what they are (<code>PlayButton</code>, <code>ItemsScroll</code>) and add <code>@tags</code> for behavior.</li>
+                    <li>Select the <strong>root frame</strong> (the whole screen) and click <strong>Export selection</strong>.</li>
+                    <li>Copy or download the module from the <em>Code</em> tab. For Vide also save <code>VideUtil.luau</code> (VideUtil tab) at your VideUtil path.</li>
+                    <li>Replace placeholder image ids (or use Asphalt), then mount the module in your game.</li>
+                  </ol>
+                  <p>Check the <em>Warnings</em> tab after every export — Figma features Roblox can't reproduce are listed there instead of failing the export.</p>
+                </div>
+
+                <div id="docs-design">
+                  <h2>2. Designing in Figma</h2>
+                  <ul>
+                    <li>Use <strong>Frames</strong> for screens, panels, cards and buttons. Avoid Groups as containers — they have no fill, clipping or layout.</li>
+                    <li>Use <strong>Auto Layout</strong> for lists and rows; it becomes <code>UIListLayout</code> + <code>UIPadding</code>.</li>
+                    <li>Keep icons and pictures as separate layers (image fill or vector) — they are exported as images.</li>
+                    <li>Supported automatically: solid fills, linear/radial/angular gradients, strokes (inside/center/outside), per-corner radii, drop/inner shadows, opacity.</li>
+                    <li>Not supported (warning only): layer/background blur, masks, blend modes, rotation on some nodes.</li>
+                  </ul>
+                  <pre><code>MainMenu                      ← root frame you select
+  Panel @enter:pop
+    Title
+    ButtonList                ← vertical Auto Layout
+      PlayButton @hover:grow @press:shrink
+        Label
+      ShopButton
+        Label</code></pre>
+                </div>
+
+                <div id="docs-naming">
+                  <h2>3. Naming layers</h2>
+                  <p>A layer name does three jobs: it becomes the Roblox instance <code>Name</code>, its words decide the element kind (button, scroll…), and its <code>@tags</code> add behavior. Tags are always removed from the final <code>Name</code>.</p>
+                  <h3>Instance name style</h3>
+                  <p>By default every instance name is converted to <strong>PascalCase</strong> (setting <em>Framework → Instance names</em>). Spaces, slashes, dashes and underscores split words; each word gets a capital first letter; the rest of the word is kept, so acronyms survive.</p>
+                  <table>
+                    <tr><th>Figma layer</th><th>Roblox Name (PascalCase)</th></tr>
+                    <tr><td><code>leave button @hover:grow</code></td><td><code>LeaveButton</code></td></tr>
+                    <tr><td><code>Button / Primary</code></td><td><code>ButtonPrimary</code></td></tr>
+                    <tr><td><code>shop_item-2</code></td><td><code>ShopItem2</code></td></tr>
+                    <tr><td><code>HUD bar</code></td><td><code>HUDBar</code></td></tr>
+                    <tr><td><code>playButton</code></td><td><code>PlayButton</code></td></tr>
+                  </table>
+                  <p>Choose <em>Keep Figma layer names</em> to emit the names exactly as in Figma (tags still stripped). The auto-filled <em>Component name</em> follows the same style. Image asset keys / PNG file names always keep the original layer name, so they match Asphalt.</p>
+                  <h3>Recommendations</h3>
+                  <ul>
+                    <li>Name layers the way you want to find them in code: <code>CloseButton</code>, <code>CoinsLabel</code>, <code>InventoryScroll</code>.</li>
+                    <li>Keep sibling names unique — <code>FindFirstChild</code> returns the first match.</li>
+                    <li>Put the kind word <strong>last</strong>: <code>PlayButton</code>, not <code>ButtonPlay</code> (see below).</li>
+                    <li>Default Figma names like <code>Frame 12</code> become <code>Frame12</code> — rename anything you'll touch from code.</li>
+                  </ul>
+                </div>
+
+                <div id="docs-kinds">
+                  <h2>4. Element kinds</h2>
+                  <table>
+                    <tr><th>Layer</th><th>Roblox class</th></tr>
+                    <tr><td>Frame / Rectangle</td><td><code>Frame</code></td></tr>
+                    <tr><td>Text</td><td><code>TextLabel</code></td></tr>
+                    <tr><td>Image fill, vector, icon</td><td><code>ImageLabel</code></td></tr>
+                    <tr><td>name ends with <code>button | btn | cta | click | press</code></td><td><code>TextButton</code></td></tr>
+                    <tr><td>name ends with <code>imagebutton | iconbutton | imagebtn | iconbtn</code>, or a clickable image</td><td><code>ImageButton</code></td></tr>
+                    <tr><td>name ends with <code>scroll | scrolling | scrollframe | scrollingframe</code>, or has <code>@scroll</code></td><td><code>ScrollingFrame</code></td></tr>
+                    <tr><td>has <code>@tab</code>, <code>@show</code>, <code>@hide</code> or <code>@toggle</code></td><td>button (Text/Image)</td></tr>
+                  </table>
+                  <p>The keyword matches as a separate word (<code>Leave Button</code>, <code>leave_btn</code>, <code>Button / Play</code>) or as the <strong>last</strong> camelCase word (<code>LeaveButton</code>, <code>ShopImageButton</code>, <code>ItemsScrollFrame</code>). A leading camel word does not count, so parts of a button — <code>ButtonLabel</code>, <code>ButtonIcon</code> — stay normal layers. <code>@pressed</code> layers never become buttons.</p>
+                </div>
+
+                <div id="docs-tags">
+                  <h2>5. Tag syntax</h2>
+                  <p>Tags go anywhere in the layer name, separated by spaces: <code>PlayButton @hover:grow @press:shrink @anchor:center</code>.</p>
+                  <ul>
+                    <li><code>@tag</code> — a flag (<code>@static</code>, <code>@default</code>, <code>@animate</code>).</li>
+                    <li><code>@tag:value</code> — with a value (<code>@enter:fade</code>, <code>@tab:weapons</code>). <code>=</code> also works: <code>@scroll=x</code>.</li>
+                    <li><code>@tag:effect[value]</code> — an exact amount (<code>@hover:grow[110%]</code>, <code>@idle:float[12px,3s]</code>). Round brackets work too.</li>
+                    <li>Tags are case-insensitive. Several tags of the same kind combine.</li>
+                  </ul>
+                </div>
+
+                <div id="docs-scroll">
+                  <h2>6. Scrolling (vertical, horizontal, both)</h2>
+                  <p>A layer becomes a <code>ScrollingFrame</code> when its name ends with a scroll keyword (<code>ItemsScroll</code>, <code>Scroll / Items</code>) <strong>or</strong> it has an <code>@scroll</code> tag. The canvas grows with the content automatically (<code>AutomaticCanvasSize</code>), so just place the content inside and let it overflow the frame in Figma (turn on <em>Clip content</em> to preview it).</p>
+                  <h3>Direction</h3>
+                  <table>
+                    <tr><th>Tag</th><th>Result</th></tr>
+                    <tr><td><code>@scroll:y</code> (also <code>vertical</code>, <code>v</code>)</td><td>vertical scrolling — <code>ScrollingDirection.Y</code></td></tr>
+                    <tr><td><code>@scroll:x</code> (also <code>horizontal</code>, <code>h</code>)</td><td>horizontal scrolling — <code>ScrollingDirection.X</code></td></tr>
+                    <tr><td><code>@scroll:xy</code> (also <code>both</code>)</td><td>free pan in both directions</td></tr>
+                    <tr><td>no tag</td><td>horizontal if the frame has <strong>horizontal Auto Layout</strong>, otherwise vertical</td></tr>
+                  </table>
+                  <h3>Vertical list</h3>
+                  <pre><code>InventoryScroll @scroll:y      ← vertical Auto Layout, fixed height
+  ItemCard
+  ItemCard
+  ItemCard</code></pre>
+                  <h3>Horizontal row</h3>
+                  <pre><code>CategoriesScroll @scroll:x     ← horizontal Auto Layout, fixed width
+  WeaponsButton
+  ArmorButton
+  PetsButton</code></pre>
+                  <p>Give the scroll frame itself a <strong>fixed</strong> size on the scrolling axis (not Hug) — if it hugs its content there is nothing to scroll.</p>
+                  <h3>Native scrollbar style</h3>
+                  <table>
+                    <tr><td><code>@scrollbar:hidden</code></td><td>no bar (also <code>none</code>, <code>off</code>)</td></tr>
+                    <tr><td><code>@scrollbar:thin</code></td><td>4 px bar</td></tr>
+                    <tr><td><code>@scrollbar:default</code></td><td>6 px bar (default)</td></tr>
+                    <tr><td><code>@scrollthickness:10</code></td><td>exact thickness in px</td></tr>
+                  </table>
+                  <h3>Custom scrollbar drawn in Figma</h3>
+                  <p>Draw a track and a thumb as children of the scroll frame. The native bar is hidden and your thumb follows the real scroll position.</p>
+                  <pre><code>ItemsScroll @scroll:y
+  ItemList
+    ItemCard
+    ItemCard
+  ScrollbarTrack @scrollbar:y   ← track; @scrollbar:x for horizontal
+    ScrollbarThumb @scrollthumb ← moving thumb</code></pre>
+                  <p>Without <code>@scrollthumb</code> the first child of the track is used as the thumb.</p>
+                </div>
+
+                <div id="docs-layout">
+                  <h2>7. Auto Layout</h2>
+                  <table>
+                    <tr><th>Figma</th><th>Roblox</th></tr>
+                    <tr><td>Vertical / horizontal Auto Layout</td><td><code>UIListLayout</code> with <code>FillDirection</code>, alignment, gap → <code>Padding</code></td></tr>
+                    <tr><td>Auto Layout padding</td><td><code>UIPadding</code></td></tr>
+                    <tr><td>Wrap</td><td><code>UIListLayout.Wraps = true</code></td></tr>
+                    <tr><td>Space between</td><td><code>HorizontalFlex</code> / <code>VerticalFlex = SpaceBetween</code></td></tr>
+                    <tr><td>Child: Fill container</td><td><code>UIFlexItem</code></td></tr>
+                    <tr><td>Hug contents (W / H / both)</td><td><code>AutomaticSize = X / Y / XY</code></td></tr>
+                  </table>
+                  <p>Children of an Auto Layout frame are positioned by the layout, so movement animations (<code>slide-*</code>, <code>float</code>, <code>shake</code>) only fade there. Wrap the child in a plain frame if you need it to move.</p>
+                </div>
+
+                <div id="docs-sizing">
+                  <h2>8. Sizing &amp; scaling</h2>
+                  <ul>
+                    <li><strong>Percent scale</strong> (default) emits <code>UDim2.fromScale</code> — the UI follows its parent's size. <strong>Pixel offset</strong> emits exact <code>UDim2.fromOffset</code> pixels.</li>
+                    <li><strong>Root: fill parent</strong> makes the root <code>fromScale(1, 1)</code>, centered, so the aspect-ratio letterbox is symmetric. <strong>Root: design size</strong> keeps the Figma frame size.</li>
+                    <li><strong>Auto-scale to design resolution</strong> keeps pixel things proportional: text size, stroke thickness and corner radius scale with the root's actual size vs. the Figma frame width. Paddings and gaps use Scale units.</li>
+                    <li><strong>Use Figma anchors</strong> turns Figma constraints (left/right/center/scale…) into <code>AnchorPoint</code>. Inside Auto Layout use <code>@anchor:center</code> etc. instead.</li>
+                    <li><strong>UIAspectRatioConstraint</strong>: <em>All nodes</em> keeps every element's proportions; switch to <em>Images only</em> for dynamic layouts where content size changes at runtime.</li>
+                  </ul>
+                  <p>Tip: design the root frame at your target resolution (e.g. 1920×1080) — that size becomes the design resolution for auto-scale.</p>
+                </div>
+
+                <div id="docs-text">
+                  <h2>9. Text &amp; fonts</h2>
+                  <ul>
+                    <li>Fonts are emitted as <code>FontFace = Font.new(...)</code> with weight and italic. Use a font Roblox ships (Montserrat, Roboto, Nunito, Fredoka One, Gotham SSm, Builder Sans, Oswald…); others fall back to Gotham with a warning.</li>
+                    <li>Figma font size is converted per font to Roblox <code>TextSize</code> (which is the full line height), so text looks the same size.</li>
+                    <li>Single-line text (buttons, titles): use 100% line height — it is centered like in Figma. Multi-line text: use at least ~120% (or Auto).</li>
+                    <li>Text alignment, color, opacity and Hug sizing are carried over. Strokes on text become a text outline; shadows become a glyph shadow.</li>
+                  </ul>
+                </div>
+
+                <div id="docs-interactions">
+                  <h2>10. Tabs &amp; show/hide</h2>
+                  <h3>Tabs</h3>
+                  <pre><code>ShopWindow
+  Tabs
+    WeaponsButton @tab:weapons @default
+    ArmorButton @tab:armor
+  Content
+    WeaponsPanel @panel:weapons
+    ArmorPanel @panel:armor</code></pre>
+                  <p>Clicking a tab shows its panel and hides the others in the same group. Use <code>@tab:shop:daily</code> / <code>@panel:shop:daily</code> for a second independent group. <code>@default</code> marks the tab that is active on mount.</p>
+                  <h3>Open / close / toggle</h3>
+                  <pre><code>HUD
+  SettingsButton @show:settings
+  InventoryButton @toggle:inventory
+  SettingsModal @hidden:settings
+    CloseButton @hide:settings
+  InventoryPanel @visible:inventory:false</code></pre>
+                  <ul>
+                    <li><code>@show:x</code>, <code>@hide:x</code>, <code>@toggle:x</code> — on the trigger (becomes a button).</li>
+                    <li><code>@hidden:x</code> or <code>@visible:x:false</code> — target starts hidden; <code>@visible:x</code> — starts visible.</li>
+                    <li>Add <code>@enter:*</code> / <code>@leave:*</code> to the target to animate opening and closing.</li>
+                  </ul>
+                </div>
+
+                <div id="docs-anim">
+                  <h2>11. Animations</h2>
+                  <p>Requires <em>Animations → Ripple springs</em> and the Ripple (+ VideRipple for Vide) packages. Buttons get hover/press feedback automatically (<em>Auto-animate buttons</em>); tags give per-layer control.</p>
+                  <table>
+                    <tr><th>Trigger</th><th>Effects</th></tr>
+                    <tr><td><code>@hover:</code> / <code>@press:</code></td><td><code>grow</code>, <code>shrink</code>, <code>lighten</code>, <code>darken</code>, <code>tilt</code> (combine freely)</td></tr>
+                    <tr><td><code>@enter:</code> (on mount)</td><td><code>fade</code>, <code>pop</code>, <code>slide-up|down|left|right</code>, <code>spin</code></td></tr>
+                    <tr><td><code>@leave:</code> (when hidden)</td><td><code>fade</code>, <code>pop</code>, <code>shrink</code>, <code>grow</code>, <code>slide-*</code>, <code>spin</code></td></tr>
+                    <tr><td><code>@idle:</code> (loop)</td><td><code>pulse</code>, <code>float</code>, <code>spin</code>, <code>wiggle</code>, <code>shake</code></td></tr>
+                    <tr><td><code>@animate</code></td><td>shorthand for <code>@hover:grow @press:shrink</code></td></tr>
+                  </table>
+                  <ul>
+                    <li><strong>Exact values</strong>: <code>@hover:grow[110%]</code>, <code>@hover:tilt[-8]</code>, <code>@enter:slide-up[120px]</code>, <code>@idle:float[12px,3s]</code>. Units: <code>%</code>, <code>px</code>, <code>x</code>, <code>deg</code>, <code>s</code>/<code>ms</code>.</li>
+                    <li><strong>Cascade</strong>: a parent's fade, tint and scale apply to its whole subtree. Tag a child <code>@static</code> to opt it out.</li>
+                    <li><strong>Stagger</strong>: <code>@stagger</code> on a container makes its children enter one after another (<code>@stagger:pop</code>, <code>@stagger:0.1</code>).</li>
+                    <li><strong>Leave</strong>: plays when a tab/show-hide hides the layer, or when game code sets the component's <code>visible</code> prop to false.</li>
+                    <li>Scaling animations grow from the center: animated nodes get <code>AnchorPoint (0.5, 0.5)</code> unless you disable <em>Center AnchorPoint on animated</em> or use <code>@anchor:*</code>.</li>
+                  </ul>
+                </div>
+
+                <div id="docs-pressed">
+                  <h2>12. Pressed states</h2>
+                  <p>Draw the "held down" look as a second layer in the same spot, above the normal button, and tag it <code>@pressed</code> (or <code>@pressed:smooth</code> to cross-fade).</p>
+                  <pre><code>HUD
+  SprintButton
+  SprintButtonPressed @pressed</code></pre>
+                  <p>The driving button is the parent (if it's a button), else the sibling with the same base name (<code>SprintButton</code> ← <code>SprintButtonPressed</code>; trailing <code>Pressed/Down/Held/Active/Selected</code> is ignored), else the nearest sibling button. Unpaired layers show up in Warnings.</p>
+                </div>
+
+                <div id="docs-assets">
+                  <h2>13. Images &amp; assets</h2>
+                  <ul>
+                    <li>Image fills and vector layers become <code>ImageLabel</code>/<code>ImageButton</code> that read <code>ASSETS["LayerName"]</code>.</li>
+                    <li><strong>Manual ids</strong>: the module contains <code>rbxassetid://0</code> placeholders — upload PNGs and paste the ids. The <em>Assets</em> tab lists every image.</li>
+                    <li><strong>Asphalt</strong>: the plugin exports the PNGs plus <code>asphalt.toml</code>; run <code>asphalt sync</code> and the generated module provides the ids. Set <em>Creator</em>, <em>PNG folder</em>, <em>Codegen output</em> and <em>ASSETS path</em>.</li>
+                    <li>Layers with the same name share one asset. Name icons clearly (<code>CoinIcon</code>, <code>SwordIcon</code>) — the name is the asset key and the PNG file name.</li>
+                  </ul>
+                </div>
+
+                <div id="docs-settings">
+                  <h2>14. Settings reference</h2>
+                  <h3>Framework</h3>
+                  <table>
+                    <tr><td><strong>Framework</strong></td><td>Vide (fully supported) or React Luau (add <code>jsdotlua/react</code> + <code>react-roblox</code> yourself).</td></tr>
+                    <tr><td><strong>Component name</strong></td><td>Name of the generated component and file. Auto-filled from the selection.</td></tr>
+                    <tr><td><strong>Instance names</strong></td><td>PascalCase (default) or the original Figma layer names.</td></tr>
+                    <tr><td><strong>Wrap in ScreenGui</strong></td><td>Root is a <code>ScreenGui</code> you can parent straight to <code>PlayerGui</code>.</td></tr>
+                    <tr><td><strong>Generate .story.luau</strong></td><td>Self-contained story for Flipbook / Storyteller / Hoarcekat.</td></tr>
+                    <tr><td><strong>Mobile-only / ignoreGuiInset</strong></td><td>Adds framework metadata fields to the module's return table.</td></tr>
+                  </table>
+                  <h3>Require paths</h3>
+                  <p>Where the generated code requires Vide, VideUtil, React, ReactRoblox, Ripple, VideRipple and ASSETS from. Defaults use <code>.luaurc</code> aliases (<code>@pkg/Vide</code>, <code>@shared/...</code>). Values starting with <code>@</code>, <code>./</code> or <code>../</code> are quoted; anything else (<code>game.ReplicatedStorage.Packages.Vide</code>) is emitted as an expression.</p>
+                  <h3>Sizing, Layout, Constraints &amp; text</h3>
+                  <table>
+                    <tr><td><strong>Percent scale / Pixel offset</strong></td><td>Responsive <code>fromScale</code> vs exact pixels.</td></tr>
+                    <tr><td><strong>Root: fill parent / design size</strong></td><td>Stretch root to its parent or keep the Figma size.</td></tr>
+                    <tr><td><strong>Use Figma anchors</strong></td><td>Constraints → <code>AnchorPoint</code>.</td></tr>
+                    <tr><td><strong>Auto-scale to design resolution</strong></td><td>Scale text, strokes and corners with the screen.</td></tr>
+                    <tr><td><strong>UIListLayout / UIPadding / UIGradient</strong></td><td>Toggle conversion of Auto Layout and gradients.</td></tr>
+                    <tr><td><strong>UIAspectRatioConstraint</strong></td><td>All nodes / Images only / Off.</td></tr>
+                    <tr><td><strong>UISizeConstraint</strong></td><td>Min/max size as a factor of the design size.</td></tr>
+                    <tr><td><strong>TextScaled + UITextSizeConstraint</strong></td><td>Only when auto-scale is off.</td></tr>
+                  </table>
+                  <h3>Animations</h3>
+                  <table>
+                    <tr><td><strong>Ripple springs / None</strong></td><td>Turn all animations on or off.</td></tr>
+                    <tr><td><strong>Auto-animate buttons</strong></td><td>Buttons without tags still get hover/press scale.</td></tr>
+                    <tr><td><strong>Respect @hover / @press</strong></td><td>Use animation tags from layer names.</td></tr>
+                    <tr><td><strong>Hover / Press / Enter scale</strong></td><td>Default scale factors (1.04 / 0.96 / 0.96).</td></tr>
+                    <tr><td><strong>Hover / Press tint</strong></td><td>Strength of lighten/darken (0–1).</td></tr>
+                    <tr><td><strong>Slide px / Tilt °</strong></td><td>Default slide distance and tilt angle.</td></tr>
+                  </table>
+                </div>
+
+                <div id="docs-output">
+                  <h2>15. Using the output</h2>
+                  <h3>Vide</h3>
+                  <pre><code>local vide = require("@pkg/Vide")
+local MainMenu = require(script.Parent.MainMenu)
+
+-- with "Wrap in ScreenGui" on:
+vide.mount(MainMenu, Players.LocalPlayer.PlayerGui)
+
+-- play every @leave exit from game code (ScreenGui on as well):
+local present = vide.source(true)
+vide.mount(function()
+    return MainMenu({ visible = present })
+end, playerGui)
+present(false)</code></pre>
+                  <h3>React Luau</h3>
+                  <pre><code>local MainMenu = require(script.Parent.MainMenu)
+MainMenu.mount(Players.LocalPlayer.PlayerGui)
+-- or inside your tree:
+React.createElement(MainMenu.Component, { visible = isOpen })</code></pre>
+                  <p>Find generated instances by their (PascalCase) names, e.g. <code>gui:FindFirstChild("PlayButton", true)</code>.</p>
+                </div>
+
+                <div id="docs-trouble">
+                  <h2>16. Troubleshooting</h2>
+                  <ul>
+                    <li><strong>A button became a Frame</strong> — the kind word must be a separate word or the last camelCase word: <code>PlayButton</code>, <code>Play Btn</code>.</li>
+                    <li><strong>Nothing scrolls</strong> — the scroll frame hugs its content; give it a fixed size on the scroll axis.</li>
+                    <li><strong>Horizontal list scrolls vertically</strong> — add <code>@scroll:x</code> or use horizontal Auto Layout.</li>
+                    <li><strong>Images are empty</strong> — replace <code>rbxassetid://0</code> or run <code>asphalt sync</code>.</li>
+                    <li><strong><code>attempt to call a nil value</code> in VideUtil</strong> — re-save <code>VideUtil.luau</code> from the VideUtil tab.</li>
+                    <li><strong>Animations don't play</strong> — check Ripple/VideRipple require paths and that the provider is Ripple.</li>
+                    <li><strong>Slide does nothing</strong> — the layer is inside Auto Layout; wrap it in a plain frame.</li>
+                    <li><strong>Names look wrong</strong> — switch <em>Instance names</em> to <em>Keep Figma layer names</em>.</li>
+                  </ul>
+                </div>
+              </div>
+            </section>
           </main>
         </section>
       </div>
@@ -847,13 +1205,24 @@
         });
       });
 
+      // Docs table of contents: scroll inside the docs pane instead of
+      // navigating the plugin iframe.
+      $$(".docs-toc a").forEach((link) => {
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          const target = document.getElementById((link.getAttribute("href") || "").slice(1));
+          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
+
       window.onmessage = (event) => {
         const m = event.data.pluginMessage;
         if (!m) return;
         if (m.type === "selection-name") {
           const name = String(m.name || "").trim();
           if (name) {
-            const sanitized = sanitizeFileName(name) || name;
+            const styled = String(form.elements["instanceNameStyle"].value) === "original" ? name : toPascalCase(name);
+            const sanitized = sanitizeFileName(styled) || styled;
             const current = rootNameInput.value.trim();
             const isPristine = !current || current === "App" || current === lastAutoFilledRootName;
             if (isPristine && current !== sanitized) {
@@ -931,6 +1300,7 @@
           mobileOnly: d.has("mobileOnly"),
           ignoreGuiInset: String(d.get("ignoreGuiInset") || "off"),
           rootName: String(d.get("rootName") || "App").trim() || "App",
+          instanceNameStyle: String(d.get("instanceNameStyle") || "pascal") === "original" ? "original" : "pascal",
           sizingMode: String(d.get("sizingMode") || "scale"),
           rootSizing: String(d.get("rootSizing") || "fill"),
           useFigmaConstraints: d.has("useFigmaConstraints"),
@@ -1110,6 +1480,20 @@
 
       function escapeHtml(value) {
         return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+      }
+
+      // Mirrors src/naming.ts toPascalCase: non letter/digit chars split words,
+      // each word gets an uppercase first letter, the rest is kept.
+      function toPascalCase(value) {
+        const words = [];
+        let current = "";
+        for (const ch of String(value)) {
+          const isWord = (ch >= "0" && ch <= "9") || ch.toLowerCase() !== ch.toUpperCase();
+          if (isWord) current += ch;
+          else if (current) { words.push(current); current = ""; }
+        }
+        if (current) words.push(current);
+        return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("") || String(value);
       }
 
       function sanitizeFileName(value) {

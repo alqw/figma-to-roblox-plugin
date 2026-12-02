@@ -12,6 +12,7 @@ const compiled = await build({
       'export { generateReactRoblox } from "./src/generators/reactRoblox.ts";',
       'export { figmaRotationToRoblox, rotatedTopLeftOffset } from "./src/generators/rotation.ts";',
       'export { applyStagger, cleanNodeName } from "./src/extract.ts";',
+      'export { applyInstanceNameStyle, toPascalCase } from "./src/naming.ts";',
     ].join("\n"),
     resolveDir: root,
     sourcefile: "generator-tests.ts",
@@ -25,9 +26,28 @@ const compiled = await build({
 });
 
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].contents).toString("base64")}`;
-const { applyStagger, cleanNodeName, generateReactRoblox, generateVide, figmaRotationToRoblox, rotatedTopLeftOffset } = await import(moduleUrl);
+const { applyInstanceNameStyle, toPascalCase, applyStagger, cleanNodeName, generateReactRoblox, generateVide, figmaRotationToRoblox, rotatedTopLeftOffset } = await import(moduleUrl);
 
 assert.equal(cleanNodeName("Scrollbar Thumb @scrollthumb"), "Scrollbar Thumb");
+
+// Instance names default to PascalCase.
+assert.equal(toPascalCase("leave button"), "LeaveButton");
+assert.equal(toPascalCase("Button / Primary"), "ButtonPrimary");
+assert.equal(toPascalCase("shop_item-2"), "ShopItem2");
+assert.equal(toPascalCase("HUD bar"), "HUDBar");
+assert.equal(toPascalCase("playButton"), "PlayButton");
+assert.equal(toPascalCase("кнопка магазина"), "КнопкаМагазина");
+assert.equal(toPascalCase("///"), "///");
+{
+  const doc = { name: "main menu", nodes: [{ name: "play button", children: [{ name: "label", children: [] }] }] };
+  applyInstanceNameStyle(doc, undefined);
+  assert.equal(doc.name, "MainMenu");
+  assert.equal(doc.nodes[0].name, "PlayButton");
+  assert.equal(doc.nodes[0].children[0].name, "Label");
+  const kept = { name: "main menu", nodes: [{ name: "play button", children: [] }] };
+  applyInstanceNameStyle(kept, "original");
+  assert.equal(kept.nodes[0].name, "play button");
+}
 assert.equal(cleanNodeName("Quest List @scroll:y @scrollbar:thin"), "Quest List");
 
 assert.equal(figmaRotationToRoblox(90), -90);
